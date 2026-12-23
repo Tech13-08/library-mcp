@@ -1,0 +1,17 @@
+site: la-county-library
+name: LA County Library
+version: 1
+tools:
+  search_catalog:
+    url_pattern: "https://catalog.lacountylibrary.org/client/en_US/default/search/results?qu={query}&te="
+    wait_for:
+      text_pattern: "Available: (\\d+|Unlimited)"
+      timeout_ms: 10000
+    result:
+      role: listitem
+    fields:
+      title:        { role: link, within: result, required: true }
+      author:       { text_pattern: "by (.+)", within: result }
+      format:       { text_pattern: "(Book|eBook|Audio material)", within: result }
+      call_number:  { text_pattern: "Call Number (.+)", within: result }
+      availability: { text_pattern: "Available: (\\d+|Unlimited)", within: result, required: true }
