@@ -1,0 +1,16 @@
+site: santa-monica-public-library
+name: Santa Monica Public Library
+version: 1
+tools:
+  search_catalog:
+    url_pattern: "https://smpl.bibliocommons.com/v2/search?query={query}&searchType=smart"
+    wait_for:
+      text_pattern: "For Later"
+      timeout_ms: 10000
+    result:
+      anchor_text: "For Later"
+    fields:
+      title:        { role: link, within: result, required: true }
+      format:       { text_pattern: "\\b(Book|eBook|eAudiobook|Audiobook|DVD|CD)\\b", within: result }
+      call_number:  { label: "Call number:", within: result }
+      availability: { text_pattern: "(Available|All copies in use)", within: result, required: true }
