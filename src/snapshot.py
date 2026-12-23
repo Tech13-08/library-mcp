@@ -39,7 +39,7 @@ def _render(el: Tag, depth: int, lines: list[str]) -> None:
     for child in children:
         sig = _signature(child)
         seen[sig] = seen.get(sig, 0) + 1
-        keep = 2 if child.name in ("tr", "li") else 1
+        keep = 2 if depth <= 2 or child.name in ("tr", "li") else 1
         if seen[sig] > keep:
             if seen[sig] == keep + 1:
                 lines.append("  " * (depth + 1) + f"... repeated {child.name} siblings")

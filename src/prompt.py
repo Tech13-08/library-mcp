@@ -13,7 +13,8 @@ A library config is YAML:
 - site: slug, name: human name, version: 2
 - tools.search_catalog with:
   - url_pattern: search URL with {query} placeholder
-  - wait_for: {selector: "<result container selector>", timeout_ms: 15000}
+  - wait_for: {selector: "<availability field selector>", timeout_ms: 15000}
+  availability often loads after results; wait for it specifically.
   - result: {selector: "<container repeating once per result>"}
   - fields: title and availability required, author/format/call_number optional
   - each field: {selector: "<css inside result>", required: true/false}
@@ -24,6 +25,7 @@ Rules:
   random-looking tokens and positional selectors like nth-child.
 - Container selector must match once per result, not the whole list.
 - Field selectors are relative to one result container.
+- Prefer the class shared across result variants over variant-specific classes.
 - pattern describes shape, never lists observed values.
 - If snapshot contains no book results, reply CANNOT and stop.
 """

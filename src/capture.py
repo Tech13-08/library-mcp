@@ -37,8 +37,12 @@ def fetch_url(url: str, wait_for: dict | None = None) -> str:
         if wait_for:
             try:
                 if wait_for.get("selector"):
-                    page.wait_for_selector(
-                        wait_for["selector"], state="attached",
+                    page.wait_for_function(
+                        """sel => {
+                            const el = document.querySelector(sel);
+                            return el && el.textContent.trim().length > 0;
+                        }""",
+                        arg=wait_for["selector"],
                         timeout=wait_for.get("timeout_ms", 15000),
                     )
                 elif wait_for.get("text_pattern"):
@@ -48,8 +52,7 @@ def fetch_url(url: str, wait_for: dict | None = None) -> str:
             except PlaywrightTimeout as e:
                 browser.close()
                 raise CaptureTimeout(f"timed out waiting at {url}: {wait_for}") from e
-        else:
-            page.wait_for_timeout(3000)
+        page.wait_for_timeout(2000)
         html = page.content()
         browser.close()
         return html
