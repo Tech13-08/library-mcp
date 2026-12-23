@@ -60,6 +60,9 @@ def load_config(path: str) -> LibraryConfig:
             raise ConfigError(f"{tool_name}: unknown placeholders {placeholders}")
         if not (tool_raw.get("result") or {}).get("selector"):
             raise ConfigError(f"{tool_name}: result.selector required")
+        for req in ("title",):
+            if req not in fields or not fields[req].required:
+                raise ConfigError(f"{tool_name}.{req} must exist and be required")
         tools[tool_name] = ToolConfig(
             url_pattern=tool_raw["url_pattern"],
             wait_for=tool_raw.get("wait_for"),

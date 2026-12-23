@@ -16,7 +16,8 @@ A library config is YAML:
   - wait_for: {selector: "<availability field selector>", timeout_ms: 15000}
   availability often loads after results; wait for it specifically.
   - result: {selector: "<container repeating once per result>"}
-  - fields: title and availability required, author/format/call_number optional
+  - fields: title required, availability/author/format/call_number optional
+    availability must be present in most results; validator checks coverage
   - each field: {selector: "<css inside result>", required: true/false}
     optional pattern: regex with one capture group to clean the text
 Rules:
@@ -92,6 +93,9 @@ def validate_config(path: str, test_queries=("Steelheart", "Dune")) -> dict:
     for q in test_queries:
         html = fetch_html(cfg, "search_catalog", query=q)
         results[q] = run_tool(cfg, "search_catalog", html)
+    cov = coverage(results)
+    if cov.get("availability", 0) < 0.7:
+        raise ValueError(f"availability coverage too low: {cov}")
     return results
 
 

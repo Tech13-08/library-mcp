@@ -1,0 +1,12 @@
+site: cerritos-library
+name: Cerritos Library
+version: 2
+tools:
+  search_catalog:
+    url_pattern: "https://catalog.cerritos.gov/search/?searchtype=X&SORT=D&searcharg={query}"
+    wait_for: {selector: ".briefcitItemsMain", timeout_ms: 15000}
+    result: {selector: ".briefcitCell"}
+    fields:
+      title:        {selector: ".briefcitTitle a", required: true}
+      author:       {selector: ".briefcitDetailMain"}
+      availability: {selector: ".briefcitItemsMain", pattern: "(CHECK SHELF|DUE [0-9-]+|ON HOLD|IN TRANSIT|LOST|MISSING|LIBRARY USE ONLY)"}
