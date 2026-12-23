@@ -18,8 +18,9 @@ A library config is YAML with this shape:
 - tools: mapping of tool name to tool config. Required tool: search_catalog.
 - Each tool has:
   - url_pattern: search URL with {query} placeholder where the search term goes
-  - wait_for: {text_pattern: regex, timeout_ms: int} only if content loads late
-  - result: {anchor_text: "Label:"} where the label appears once per result
+  - wait_for: {text_pattern: regex, timeout_ms: int} only if content loads late. prefer waiting for the anchor label text itself, not a sentence that may split across elements.
+  -  result: {anchor_text: "Label:"} label appearing once per result,
+  after the title, near availability. Not a header action.
   - fields: mapping of field name to locator. Required fields: title, availability.
     Optional: author, format, call_number.
 - A locator is exactly one of:
@@ -29,6 +30,7 @@ A library config is YAML with this shape:
   - {text_pattern: "regex with (capture group)", within: result}
 - required: true only for fields present in every result.
 - No CSS selectors, no class names. Describe what elements say.
+- text_pattern must describe the shape of a value, not list observed values. A pattern naming one book's call number is wrong.
 """
 
 
@@ -74,11 +76,17 @@ Output only the YAML in a code block.
 """
 
 
-def build_repair_prompt(config_text: str, error: str) -> str:
+def build_repair_prompt(config_text: str, error: str, html: str = "") -> str:
+    leaves = ""
+    if html:
+        leaves = "\nVisible texts on the page, in order:\n" + "\n".join(
+            f"- {t}" for t in page_leaf_texts(html)
+        )
     return f"""\
 This library config failed validation with this error:
 
 {error}
+{leaves}
 
 Config:
 {FENCE}yaml
@@ -87,11 +95,17 @@ Config:
 
 Rules:
 {SCHEMA_RULES}
+The anchor_text must be a label that appears once per result, after
+the title, near the availability information. A header action like
+"For Later" or "Share" anchors too early and excludes availability.
 Fix the config and output only the corrected YAML in a code block.
 """
 
 
-def validate_config(path: str | Path, test_query: str = "Steelheart") -> list[dict]:
+def validate_config(path: str, test_queries=("Steelheart", "Dune")):
     cfg = load_config(path)
-    html = fetch_html(cfg, "search_catalog", query=test_query)
-    return run_tool(cfg, "search_catalog", html)
+    results = {}
+    for q in test_queries:
+        html = fetch_html(cfg, "search_catalog", query=q)
+        results[q] = run_tool(cfg, "search_catalog", html)
+    return results
