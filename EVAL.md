@@ -10,3 +10,5 @@ Freeze: redesign-a branch, code frozen after this commit.
 | Glendale | BiblioCommons | template | no | avail 1.0, 0 model calls, 11.3s |
 | Burbank | SirsiDynix | template | template author fix | avail 1.0, 0 model calls, 10.6s |
 | Rebuild all 8 | 4 systems | template | Sirsi avail optional | 8/8 pass, 0 model calls |
+| Rebuild B seeds | 4 systems | model | Cerritos 1 repair | 3 clean, 1 repair |
+| Rebuild B templates | Anaheim/Burbank/Pasadena/Glendale | template | no | avail 0.9-1.0, 0 model calls |
