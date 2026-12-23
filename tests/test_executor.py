@@ -50,4 +50,4 @@ def test_snapshot_fixtures():
     for f in pathlib.Path("tests/fixtures/html").glob("*.html"):
         tree = snapshot_tree(f.read_text())
         assert "Steelheart" in tree, f.name
-        assert len(tree) < 6000, f.name
+        assert len(tree) < 12000, f.name

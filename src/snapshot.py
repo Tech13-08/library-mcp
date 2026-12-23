@@ -3,7 +3,7 @@ from bs4 import BeautifulSoup, Tag
 
 DROP = {"script", "style", "svg", "iframe", "noscript", "head", "nav", "header", "footer"}
 MAX_TEXT = 60
-MAX_LINES = 250
+MAX_LINES = 200
 
 
 def _hidden(el: Tag) -> bool:
@@ -40,6 +40,9 @@ def _render(el: Tag, depth: int, lines: list[str]) -> None:
         sig = _signature(child)
         seen[sig] = seen.get(sig, 0) + 1
         keep = 2 if depth <= 2 or child.name in ("tr", "li") else 1
+        text = child.get_text(" ", strip=True).lower()
+        if any(k in text for k in ("available", "checked out", "on shelf", "copies")):
+            keep = max(keep, 3)
         if seen[sig] > keep:
             if seen[sig] == keep + 1:
                 lines.append("  " * (depth + 1) + f"... repeated {child.name} siblings")

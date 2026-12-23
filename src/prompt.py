@@ -17,7 +17,8 @@ A library config is YAML:
   availability often loads after results; wait for it specifically.
   - result: {selector: "<container repeating once per result>"}
   - fields: title required, availability/author/format/call_number optional
-    availability must be present in most results; validator checks coverage
+    availability field MUST be included (required: false is ok);
+    validator checks its coverage across two queries
   - each field: {selector: "<css inside result>", required: true/false}
     optional pattern: regex with one capture group to clean the text
 Rules:
@@ -96,6 +97,12 @@ def validate_config(path: str, test_queries=("Steelheart", "Dune")) -> dict:
     cov = coverage(results)
     if cov.get("availability", 0) < 0.7:
         raise ValueError(f"availability coverage too low: {cov}")
+    keywords = ("available", "checked", "shelf", "hold", "due", "copies",
+                "on order", "in use", "transit", "lost", "missing")
+    values = [r["availability"] for rows in results.values() for r in rows if r.get("availability")]
+    sane = sum(1 for v in values if any(k in v.lower() for k in keywords) or v.strip().isdigit() or v.strip().lower() == 'unlimited')
+    if values and sane / len(values) < 0.7:
+        raise ValueError(f"availability values look wrong: {values[:3]}")
     return results
 
 
