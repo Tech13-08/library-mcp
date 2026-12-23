@@ -9,3 +9,4 @@ Freeze: redesign-a branch, code frozen after this commit.
 | Pasadena | Vega | 1 | no | avail 1.0, clean |
 | Glendale | BiblioCommons | template | no | avail 1.0, 0 model calls, 11.3s |
 | Burbank | SirsiDynix | template | template author fix | avail 1.0, 0 model calls, 10.6s |
+| Rebuild all 8 | 4 systems | template | Sirsi avail optional | 8/8 pass, 0 model calls |
