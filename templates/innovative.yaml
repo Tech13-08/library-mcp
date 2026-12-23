@@ -2,17 +2,22 @@ system: innovative
 tools:
   search_catalog:
     wait_for:
-      selector: .briefcitItemsMain
+      selector: div.briefcitItemsMain
       timeout_ms: 15000
     result:
-      selector: .briefcitCell
+      selector: td.briefcitCell
     fields:
       title:
-        selector: .briefcitTitle a
+        selector: h2.briefcitTitle a
         required: true
       author:
-        selector: .briefcitDetailMain
+        selector: div.briefcitDetailMain
+        required: false
+        pattern: \} ([^.]+\.)
+      call_number:
+        selector: tr.bibItemsEntry td
+        required: false
       availability:
-        selector: .briefcitItemsMain
-        pattern: (CHECK SHELF|DUE [0-9-]+|ON HOLD|IN TRANSIT|LOST|MISSING|LIBRARY
-          USE ONLY)
+        selector: tr.bibItemsEntry
+        required: false
+        pattern: (CHECK SHELF|DUE[^\n]*)

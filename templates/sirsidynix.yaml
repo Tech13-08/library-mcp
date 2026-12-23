@@ -2,20 +2,24 @@ system: sirsidynix
 tools:
   search_catalog:
     wait_for:
-      selector: .results_cell
+      selector: span.availableNumber
       timeout_ms: 15000
     result:
-      selector: .results_cell
+      selector: div.results_cell
     fields:
       title:
-        selector: a.hideIE
+        selector: div.INITIAL_TITLE_SRCH a.hideIE
         required: true
       author:
-        selector: .INITIAL_AUTHOR_SRCH .displayElementText
+        selector: span.INITIAL_AUTHOR_SRCH a
+        required: false
+      call_number:
+        selector: span.PREFERRED_CALLNUMBER div.displayElementText
+        required: false
       format:
         selector: span.formatText
-      call_number:
-        selector: .PREFERRED_CALLNUMBER .displayElementText
-      availability:
-        selector: .availableNumber
         required: false
+      availability:
+        selector: span.availableNumber
+        required: false
+        pattern: ^(\d+)$

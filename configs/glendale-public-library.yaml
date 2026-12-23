@@ -6,22 +6,26 @@ tools:
   search_catalog:
     url_pattern: https://glac.bibliocommons.com/v2/search?query={query}&searchType=smart
     wait_for:
-      selector: .cp-availability-status
+      selector: span.cp-availability-status
       timeout_ms: 15000
     result:
-      selector: .cp-search-result-item-content
+      selector: div.cp-search-result-item-content
     fields:
       title:
-        selector: .cp-title a
+        selector: h3.cp-title span.cp-screen-reader-message
         required: true
       author:
-        selector: .author-link
-      format:
-        selector: .cp-format-info .cp-screen-reader-message
-        pattern: ^([^,]+)
-      call_number:
-        selector: .cp-format-info .cp-screen-reader-message
-        pattern: Call number:\s*(.+)$
-      availability:
-        selector: .cp-availability-status
+        selector: a.author-link
         required: false
+      call_number:
+        selector: div.cp-format-info span.cp-screen-reader-message
+        required: false
+        pattern: Call number:\s*(.+)$
+      format:
+        selector: div.cp-format-info span.cp-screen-reader-message
+        required: false
+        pattern: ^([^,]+)
+      availability:
+        selector: span.cp-availability-status
+        required: false
+        pattern: ^(.+)$
