@@ -1,3 +1,4 @@
+"""Library config schema v2: CSS selectors grounded in DOM snapshot."""
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -5,12 +6,14 @@ from pathlib import Path
 import yaml
 
 
+class ConfigError(ValueError):
+    pass
+
+
 @dataclass
 class FieldLocator:
-    role: str | None = None
-    text_pattern: str | None = None
-    label: str | None = None
-    within: str = "result"
+    selector: str
+    pattern: str | None = None
     required: bool = False
 
 
@@ -30,59 +33,41 @@ class LibraryConfig:
     tools: dict[str, ToolConfig]
 
 
-class ConfigError(ValueError):
-    pass
-
-
-def load_config(path: str | Path) -> LibraryConfig:
+def load_config(path: str) -> LibraryConfig:
     raw = yaml.safe_load(Path(path).read_text())
     if not raw.get("site"):
-        raise ConfigError("config missing required key: site")
+        raise ConfigError("config missing site")
     tools = {}
-    for tool_name, tool_raw in raw["tools"].items():
+    for tool_name, tool_raw in (raw.get("tools") or {}).items():
+        fields_raw = tool_raw.get("fields") or {}
+        if not fields_raw:
+            raise ConfigError(f"{tool_name}: fields empty")
         fields = {}
-        for field_name, field_raw in tool_raw["fields"].items():
-            if unknown_keys := set(field_raw) - {
-                "role",
-                "text_pattern",
-                "label",
-                "within",
-                "required",
-            }:
-                raise ConfigError(
-                    f"field '{field_name}' has unknown locator key: {unknown_keys.pop()}. Allowed keys: role, text_pattern, label, within, required."
-                )
-            if field_raw.get("text_pattern"):
+        for fname, fraw in fields_raw.items():
+            unknown = set(fraw) - {"selector", "pattern", "required"}
+            if unknown:
+                raise ConfigError(f"{tool_name}.{fname}: unknown keys {unknown}")
+            if not fraw.get("selector"):
+                raise ConfigError(f"{tool_name}.{fname}: selector required")
+            if fraw.get("pattern"):
                 try:
-                    re.compile(field_raw["text_pattern"])
+                    re.compile(fraw["pattern"])
                 except re.error as e:
-                    raise ConfigError(
-                        f"field '{field_name}' has bad regex in text_pattern: {e}"
-                    )
-            fields[field_name] = FieldLocator(**field_raw)
-        if not fields:
-            raise ConfigError(f"tool '{tool_name}' has no fields")
-        if unknown_placeholders := set(
-            re.findall(r"\{(\w+)\}", tool_raw["url_pattern"])
-        ) - {"query"}:
-            raise ConfigError(
-                f"tool '{tool_name}' has unknown placeholder in url_pattern: {unknown_placeholders.pop()}. Allowed placeholders: query."
-            )
-
+                    raise ConfigError(f"{tool_name}.{fname}: bad pattern {e}") from e
+            fields[fname] = FieldLocator(**fraw)
+        placeholders = set(re.findall(r"\{(\w+)\}", tool_raw["url_pattern"]))
+        if placeholders - {"query"}:
+            raise ConfigError(f"{tool_name}: unknown placeholders {placeholders}")
+        if not (tool_raw.get("result") or {}).get("selector"):
+            raise ConfigError(f"{tool_name}: result.selector required")
         tools[tool_name] = ToolConfig(
             url_pattern=tool_raw["url_pattern"],
             wait_for=tool_raw.get("wait_for"),
             result=tool_raw["result"],
             fields=fields,
         )
-    return LibraryConfig(
-        site=raw["site"],
-        name=raw["name"],
-        version=raw["version"],
-        tools=tools,
-    )
+    return LibraryConfig(raw["site"], raw["name"], raw["version"], tools)
 
 
-def save_config(cfg: LibraryConfig, path: str | Path) -> None:
-    data = asdict(cfg)
-    Path(path).write_text(yaml.safe_dump(data, sort_keys=False))
+def save_config(cfg: LibraryConfig, path: str) -> None:
+    Path(path).write_text(yaml.safe_dump(asdict(cfg), sort_keys=False))

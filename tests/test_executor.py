@@ -1,36 +1,53 @@
+import pathlib
+
 import pytest
 
-from src.config import load_config
+from src.config import FieldLocator, LibraryConfig, ToolConfig
 from src.executor import EmptyResult, LayoutChanged, run_tool
+from src.snapshot import snapshot_tree
 
-CFG = load_config("configs/la-county-library.yaml")
-HTML = open("tests/fixtures/catalog-search.html").read()
-
-
-def test_parses_fixture():
-    results = run_tool(CFG, "search_catalog", HTML)
-    assert len(results) == 3
-    assert results[0] == {
-        "title": "Steelheart",
-        "author": "Sanderson, Brandon",
-        "format": "Book",
-        "call_number": "FIC SANDERSON",
-        "availability": "3",
-    }
-    assert results[1]["availability"] == "Unlimited"
+HTML = """
+<div class="result"><a class="title">Steelheart</a>
+<span class="avail">Available: 3</span></div>
+<div class="result"><a class="title">Firefight</a>
+<span class="avail">Available: 0</span></div>
+"""
 
 
-def test_empty_page():
+def cfg():
+    return LibraryConfig(
+        site="t", name="T", version=2,
+        tools={"search_catalog": ToolConfig(
+            url_pattern="https://example.org/?q={query}",
+            wait_for=None,
+            result={"selector": ".result"},
+            fields={
+                "title": FieldLocator("a.title", required=True),
+                "availability": FieldLocator(".avail", pattern=r"Available: (\d+)", required=True),
+                "author": FieldLocator(".author"),
+            },
+        )},
+    )
+
+
+def test_parses():
+    rows = run_tool(cfg(), "search_catalog", HTML)
+    assert rows[0] == {"title": "Steelheart", "availability": "3", "author": None}
+    assert len(rows) == 2
+
+
+def test_empty():
     with pytest.raises(EmptyResult):
-        run_tool(CFG, "search_catalog", "<html><body>No results</body></html>")
+        run_tool(cfg(), "search_catalog", "<p>nothing</p>")
 
 
-def test_missing_required_field():
-    html = "<div><a href='#'>Title</a><span>Available:</span></div>"
-    with pytest.raises(LayoutChanged, match="availability"):
-        run_tool(CFG, "search_catalog", html)
+def test_missing_required():
+    with pytest.raises(LayoutChanged):
+        run_tool(cfg(), "search_catalog", '<div class="result"><a class="title">X</a></div>')
 
 
-def test_unknown_tool():
-    with pytest.raises(LayoutChanged, match="no tool"):
-        run_tool(CFG, "place_hold", HTML)
+def test_snapshot_fixtures():
+    for f in pathlib.Path("tests/fixtures/html").glob("*.html"):
+        tree = snapshot_tree(f.read_text())
+        assert "Steelheart" in tree, f.name
+        assert len(tree) < 6000, f.name

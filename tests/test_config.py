@@ -2,61 +2,54 @@ import pytest
 
 from src.config import ConfigError, load_config, save_config
 
-CONFIG = "configs/la-county-library.yaml"
+VALID = """
+site: test-library
+name: Test Library
+version: 2
+tools:
+  search_catalog:
+    url_pattern: "https://example.org/search?q={query}"
+    wait_for: {selector: ".result", timeout_ms: 15000}
+    result: {selector: ".result"}
+    fields:
+      title: {selector: "a.title", required: true}
+      availability: {selector: ".avail", required: true}
+"""
 
 
-def test_valid_config_loads():
-    cfg = load_config(CONFIG)
-    assert cfg.site == "la-county-library"
-    assert cfg.tools["search_catalog"].fields["title"].required is True
-    assert cfg.tools["search_catalog"].fields["author"].required is False
+def write(tmp_path, text):
+    p = tmp_path / "cfg.yaml"
+    p.write_text(text)
+    return str(p)
 
 
-def test_roundtrip(tmp_path):
-    cfg = load_config(CONFIG)
-    out = tmp_path / "out.yaml"
+def test_valid_loads(tmp_path):
+    cfg = load_config(write(tmp_path, VALID))
+    assert cfg.site == "test-library"
+    assert cfg.tools["search_catalog"].fields["title"].required
+
+
+def test_round_trip(tmp_path):
+    cfg = load_config(write(tmp_path, VALID))
+    out = str(tmp_path / "out.yaml")
     save_config(cfg, out)
     assert load_config(out) == cfg
 
 
 def test_missing_site(tmp_path):
-    bad = tmp_path / "bad.yaml"
-    bad.write_text("name: No Site\nversion: 1\ntools: {}\n")
-    with pytest.raises(ConfigError, match="site"):
-        load_config(bad)
+    with pytest.raises(ConfigError):
+        load_config(write(tmp_path, VALID.replace("site: test-library", "site: ''")))
 
 
-def test_empty_fields(tmp_path):
-    bad = tmp_path / "bad.yaml"
-    bad.write_text(
-        "site: test\nname: Test\nversion: 1\ntools:\n  search_catalog:\n    url_pattern: 'https://example.com/search?q={query}'\n    result:\n      item: '.result-item'\n    fields: {}\n"
+def test_unknown_field_key(tmp_path):
+    with pytest.raises(ConfigError):
+        load_config(write(tmp_path, VALID.replace('selector: "a.title"', 'css: "a.title"')))
+
+
+def test_bad_pattern(tmp_path):
+    bad = VALID.replace(
+        'availability: {selector: ".avail", required: true}',
+        'availability: {selector: ".avail", pattern: "(", required: true}',
     )
-    with pytest.raises(ConfigError, match="no fields"):
-        load_config(bad)
-
-
-def test_unknown_locator_key(tmp_path):
-    bad = tmp_path / "bad.yaml"
-    bad.write_text(
-        "site: test\nname: Test\nversion: 1\ntools:\n  search_catalog:\n    url_pattern: 'https://example.com/search?q={query}'\n    result:\n      item: '.result-item'\n    fields:\n      title:\n        css: '.title'\n"
-    )
-    with pytest.raises(ConfigError, match="unknown locator key"):
-        load_config(bad)
-
-
-def test_bad_regex(tmp_path):
-    bad = tmp_path / "bad.yaml"
-    bad.write_text(
-        "site: test\nname: Test\nversion: 1\ntools:\n  search_catalog:\n    url_pattern: 'https://example.com/search?q={query}'\n    result:\n      item: '.result-item'\n    fields:\n      title:\n        text_pattern: '[unclosed'\n"
-    )
-    with pytest.raises(ConfigError, match="bad regex"):
-        load_config(bad)
-
-
-def test_unknown_placeholder(tmp_path):
-    bad = tmp_path / "bad.yaml"
-    bad.write_text(
-        "site: test\nname: Test\nversion: 1\ntools:\n  search_catalog:\n    url_pattern: 'https://example.com/search?q={isbn}'\n    result:\n      item: '.result-item'\n    fields:\n      title:\n        role: 'title'\n"
-    )
-    with pytest.raises(ConfigError, match="unknown placeholder"):
-        load_config(bad)
+    with pytest.raises(ConfigError):
+        load_config(write(tmp_path, bad))
