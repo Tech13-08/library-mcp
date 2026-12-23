@@ -7,3 +7,5 @@ Freeze: redesign-a branch, code frozen after this commit.
 | Long Beach | Vega | 2 | no | avail 1.0, repair fixed selector |
 | Santa Monica | BiblioCommons | 1 | no | avail 0.91, clean |
 | Pasadena | Vega | 1 | no | avail 1.0, clean |
+| Glendale | BiblioCommons | template | no | avail 1.0, 0 model calls, 11.3s |
+| Burbank | SirsiDynix | template | template author fix | avail 1.0, 0 model calls, 10.6s |
