@@ -4,9 +4,11 @@ version: 2
 tools:
   search_catalog:
     url_pattern: "https://longbeach.na5.iiivega.com/search?query={query}&searchType=everything"
-    wait_for: {selector: ".card", timeout_ms: 15000}
+    wait_for: {selector: ".status", timeout_ms: 15000}
     result: {selector: ".card"}
     fields:
       title:        {selector: ".card-title a", required: true}
       author:       {selector: ".author-name"}
-      availability: {selector: ".card__publication-info", required: false}
+      format:       {selector: ".tab-label .label"}
+      call_number:  {selector: ".call-number strong"}
+      availability: {selector: ".status", required: false}
