@@ -13,5 +13,5 @@ tools:
       title:        { role: link, within: result, required: true }
       author:       { text_pattern: "by (.+)", within: result }
       format:       { text_pattern: "(Book|eBook|Audio material)", within: result }
-      call_number:  { text_pattern: "Call Number (.+)", within: result }
+      call_number:  { text_pattern: "Call Number:? (.+)", within: result }
       availability: { text_pattern: "Available: (\\d+|Unlimited)", within: result, required: true }
