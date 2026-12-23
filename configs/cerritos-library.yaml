@@ -1,0 +1,12 @@
+site: cerritos-library
+name: Cerritos Library
+version: 1
+tools:
+  search_catalog:
+    url_pattern: "https://catalog.cerritos.gov/search/?searchtype=X&SORT=D&searcharg={query}"
+    result:
+      anchor_text: "Status"
+    fields:
+      title:        { role: link, within: result, required: true }
+      call_number:  { label: "Call No.", within: result }
+      availability: { label: "Status", within: result }

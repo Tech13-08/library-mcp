@@ -7,6 +7,8 @@ from playwright.sync_api import sync_playwright
 from src.config import LibraryConfig
 from src.executor import LayoutChanged
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from src.executor import CaptureTimeout
 
 def build_url(cfg: LibraryConfig, tool_name: str, **params: str) -> str:
     tool = cfg.tools[tool_name]
@@ -27,9 +29,14 @@ def fetch_html(cfg: LibraryConfig, tool_name: str, **params: str) -> str:
         page.goto(url, wait_until="domcontentloaded")
         if tool.wait_for:
             pattern = re.compile(tool.wait_for["text_pattern"])
-            page.get_by_text(pattern).first.wait_for(
-                timeout=tool.wait_for.get("timeout_ms", 10000)
-            )
+            try:
+                page.get_by_text(pattern).first.wait_for(
+                    timeout=tool.wait_for.get("timeout_ms", 10000)
+                )
+            except PlaywrightTimeout:
+                raise CaptureTimeout(
+                    f"timed out waiting for {pattern.pattern!r} at {url}"
+                )
         html = page.content()
         browser.close()
     return html
