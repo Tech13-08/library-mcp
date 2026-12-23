@@ -1,7 +1,7 @@
 import yaml
 import re
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 
 @dataclass
 class FieldLocator:
@@ -62,9 +62,6 @@ def load_config(path: str | Path) -> LibraryConfig:
         tools=tools,
     )
 
-#     Missing site (or empty) → "config missing required key: site"
-# Empty fields for a tool → "tool 'search_catalog' has no fields"
-# Unknown locator key, e.g. someone writes css: ".title" → "field 'title' has unknown locator key: css". Allowed keys: role, text_pattern, within, required.
-# Bad regex in text_pattern → try re.compile(pattern), catch re.error, raise naming the field.
-# Unknown placeholder in url_pattern → find all {...} with re.findall(r"\{(\w+)\}", url), allowed is just query for search. {isbn} → error naming it.
-# Hint for #3: set(field_raw) - {"role", "text_pattern", "within", "required"} gives you the unknown keys.
+def save_config(cfg: LibraryConfig, path: str | Path) -> None:
+    data = asdict(cfg)
+    Path(path).write_text(yaml.safe_dump(data, sort_keys=False))
