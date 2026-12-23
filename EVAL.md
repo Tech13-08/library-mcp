@@ -2,3 +2,7 @@
 Freeze: redesign-a branch, code frozen after this commit.
 | Library | System | Attempts | Code changes | Coverage notes |
 |---|---|---|---|---|
+| LA County | SirsiDynix | 2 | capture settle | avail 1.0 |
+| Cerritos | Innovative | 3 | coverage validator | avail 0.85 |
+| Long Beach | Vega | 2 | no | avail 1.0, repair fixed selector |
+| Santa Monica | BiblioCommons | 1 | no | avail 0.91, clean |
