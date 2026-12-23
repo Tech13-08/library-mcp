@@ -12,3 +12,5 @@ Freeze: redesign-a branch, code frozen after this commit.
 | Rebuild all 8 | 4 systems | template | Sirsi avail optional | 8/8 pass, 0 model calls |
 | Rebuild B seeds | 4 systems | model | Cerritos 1 repair | 3 clean, 1 repair |
 | Rebuild B templates | Anaheim/Burbank/Pasadena/Glendale | template | no | avail 0.9-1.0, 0 model calls |
+| Orange County | SirsiDynix | template | Cloudflare Turnstile bot wall | unsupported headless |
+| San Diego | Vega | template | no | avail 1.0, 0 model calls, 11.6s |
