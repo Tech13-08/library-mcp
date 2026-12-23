@@ -1,0 +1,29 @@
+site: san-diego-public-library
+name: San Diego Public Library
+version: 2
+system: vega
+tools:
+  search_catalog:
+    url_pattern: https://sdpl.na5.iiivega.com/search?query={query}&searchType=everything&pageSize=10
+    wait_for:
+      selector: div.status
+      timeout_ms: 15000
+    result:
+      selector: app-rollup-card
+    fields:
+      title:
+        selector: h2.card-title a
+        required: true
+      author:
+        selector: div.author a.author-name
+        required: false
+      call_number:
+        selector: div.call-number strong
+        required: false
+      format:
+        selector: a.tab-label div.label
+        required: false
+      availability:
+        selector: div.status
+        required: false
+        pattern: ^(.+)$
