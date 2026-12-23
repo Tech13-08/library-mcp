@@ -9,6 +9,7 @@ import yaml
 class FieldLocator:
     role: str | None = None
     text_pattern: str | None = None
+    label: str | None = None
     within: str = "result"
     required: bool = False
 
@@ -44,11 +45,12 @@ def load_config(path: str | Path) -> LibraryConfig:
             if unknown_keys := set(field_raw) - {
                 "role",
                 "text_pattern",
+                "label",
                 "within",
                 "required",
             }:
                 raise ConfigError(
-                    f"field '{field_name}' has unknown locator key: {unknown_keys.pop()}. Allowed keys: role, text_pattern, within, required."
+                    f"field '{field_name}' has unknown locator key: {unknown_keys.pop()}. Allowed keys: role, text_pattern, label, within, required."
                 )
             if field_raw.get("text_pattern"):
                 try:

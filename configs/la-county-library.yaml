@@ -8,10 +8,10 @@ tools:
       text_pattern: "Available: (\\d+|Unlimited)"
       timeout_ms: 10000
     result:
-      role: listitem
+      anchor_text: "Available:"
     fields:
       title:        { role: link, within: result, required: true }
-      author:       { text_pattern: "by (.+)", within: result }
-      format:       { text_pattern: "(Book|eBook|Audio material)", within: result }
-      call_number:  { text_pattern: "Call Number:? (.+)", within: result }
-      availability: { text_pattern: "Available: (\\d+|Unlimited)", within: result, required: true }
+      author:       { label: "by", within: result }
+      format:       { label: "Format:", within: result }
+      call_number:  { label: "Call Number", within: result }
+      availability: { label: "Available:", within: result, required: true }

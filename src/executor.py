@@ -30,6 +30,14 @@ ROLE_TAGS = {
 }
 
 
+def _leaves(block: Tag) -> list[Tag]:
+    return [
+        el
+        for el in block.find_all(True)
+        if el.find(True) is None and el.get_text(" ", strip=True)
+    ]
+
+
 def _extract_field(block: Tag, locator: FieldLocator) -> str | None:
     if locator.role:
         tag = ROLE_TAGS.get(locator.role)
@@ -37,15 +45,40 @@ def _extract_field(block: Tag, locator: FieldLocator) -> str | None:
             raise LayoutChanged(f"unknown role in config: {locator.role}")
         element = block.find(tag)
         return element.get_text(" ", strip=True) if element else None
+    if locator.label:
+        leaves = _leaves(block)
+        for i, leaf in enumerate(leaves):
+            if leaf.get_text(" ", strip=True).rstrip(":") == locator.label.rstrip(":"):
+                if i + 1 < len(leaves):
+                    return leaves[i + 1].get_text(" ", strip=True)
+                return None
+        return None
     if locator.text_pattern:
-        for element in block.find_all(True):
-            if element.find(True) is not None:
-                continue
-            match = re.search(locator.text_pattern, element.get_text(" ", strip=True))
+        for leaf in _leaves(block):
+            match = re.search(locator.text_pattern, leaf.get_text(" ", strip=True))
             if match:
                 return (match.group(1) if match.groups() else match.group(0)).strip()
         return None
-    raise LayoutChanged("field locator has neither role nor text_pattern")
+    raise LayoutChanged("field locator has no role, label, or text_pattern")
+
+
+def _find_blocks(soup: BeautifulSoup, tool) -> list[Tag]:
+    anchor = tool.result.get("anchor_text")
+    if anchor:
+        blocks = []
+        for leaf in _leaves(soup):
+            if leaf.get_text(" ", strip=True).rstrip(":") != anchor.rstrip(":"):
+                continue
+            node = leaf
+            while node.parent is not None and node.find("a") is None:
+                node = node.parent
+            if node.find("a") is not None and node not in blocks:
+                blocks.append(node)
+        return blocks
+    tag = ROLE_TAGS.get(tool.result.get("role"))
+    if tag is None:
+        raise LayoutChanged(f"unknown result locator: {tool.result}")
+    return soup.find_all(tag)
 
 
 def run_tool(cfg: LibraryConfig, tool_name: str, html: str) -> list[dict]:
@@ -54,11 +87,8 @@ def run_tool(cfg: LibraryConfig, tool_name: str, html: str) -> list[dict]:
     tool = cfg.tools[tool_name]
     soup = BeautifulSoup(html, "html.parser")
 
-    result_tag = ROLE_TAGS.get(tool.result.get("role"))
-    if result_tag is None:
-        raise LayoutChanged(f"unknown result role in config: {tool.result.get('role')}")
-
-    blocks = soup.find_all(result_tag)
+    
+    blocks = _find_blocks(soup, tool)
     if not blocks:
         raise EmptyResult(f"no result blocks found for {tool_name}")
 

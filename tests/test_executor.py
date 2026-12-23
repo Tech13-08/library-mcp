@@ -26,7 +26,7 @@ def test_empty_page():
 
 
 def test_missing_required_field():
-    html = "<ul><li><a href='#'>No Availability Here</a></li></ul>"
+    html = "<div><a href='#'>Title</a><span>Available:</span></div>"
     with pytest.raises(LayoutChanged, match="availability"):
         run_tool(CFG, "search_catalog", html)
 
