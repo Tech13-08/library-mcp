@@ -1,0 +1,14 @@
+site: anaheim-public-library
+name: Anaheim Public Library
+version: 2
+tools:
+  search_catalog:
+    url_pattern: "https://ana.ent.sirsi.net/client/en_US/virtual/search/results?qu={query}&te="
+    wait_for: {selector: ".availableCountNumber", timeout_ms: 15000}
+    result: {selector: ".results_cell"}
+    fields:
+      title:        {selector: "a.hideIE", required: true}
+      author:       {selector: ".INITIAL_AUTHOR_SRCH .displayElementText"}
+      format:       {selector: "span.formatText"}
+      call_number:  {selector: ".detailItemsTable_CALLNUMBER"}
+      availability: {selector: ".availableCountNumber", required: false}

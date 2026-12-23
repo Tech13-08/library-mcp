@@ -1,0 +1,18 @@
+system: innovative
+tools:
+  search_catalog:
+    wait_for:
+      selector: .briefcitItemsMain
+      timeout_ms: 15000
+    result:
+      selector: .briefcitCell
+    fields:
+      title:
+        selector: .briefcitTitle a
+        required: true
+      author:
+        selector: .briefcitDetailMain
+      availability:
+        selector: .briefcitItemsMain
+        pattern: (CHECK SHELF|DUE [0-9-]+|ON HOLD|IN TRANSIT|LOST|MISSING|LIBRARY
+          USE ONLY)

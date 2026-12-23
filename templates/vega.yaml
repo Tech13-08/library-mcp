@@ -1,0 +1,21 @@
+system: vega
+tools:
+  search_catalog:
+    wait_for:
+      selector: .status
+      timeout_ms: 15000
+    result:
+      selector: .card
+    fields:
+      title:
+        selector: .card-title a
+        required: true
+      author:
+        selector: .author-name
+      format:
+        selector: .tab-label .label
+      call_number:
+        selector: .call-number strong
+      availability:
+        selector: .status
+        required: false

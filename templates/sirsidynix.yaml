@@ -1,0 +1,21 @@
+system: sirsidynix
+tools:
+  search_catalog:
+    wait_for:
+      selector: .results_cell
+      timeout_ms: 15000
+    result:
+      selector: .results_cell
+    fields:
+      title:
+        selector: a.hideIE
+        required: true
+      author:
+        selector: .INITIAL_AUTHOR_SRCH a
+      format:
+        selector: span.formatText
+      call_number:
+        selector: .PREFERRED_CALLNUMBER .displayElementText
+      availability:
+        selector: .availableNumber
+        required: true

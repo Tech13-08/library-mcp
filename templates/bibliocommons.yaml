@@ -1,0 +1,23 @@
+system: bibliocommons
+tools:
+  search_catalog:
+    wait_for:
+      selector: .cp-availability-status
+      timeout_ms: 15000
+    result:
+      selector: .cp-search-result-item-content
+    fields:
+      title:
+        selector: .cp-title a
+        required: true
+      author:
+        selector: .author-link
+      format:
+        selector: .cp-format-info .cp-screen-reader-message
+        pattern: ^([^,]+)
+      call_number:
+        selector: .cp-format-info .cp-screen-reader-message
+        pattern: Call number:\s*(.+)$
+      availability:
+        selector: .cp-availability-status
+        required: false
