@@ -11,7 +11,7 @@ tools:
         selector: a.hideIE
         required: true
       author:
-        selector: .INITIAL_AUTHOR_SRCH a
+        selector: .INITIAL_AUTHOR_SRCH .displayElementText
       format:
         selector: span.formatText
       call_number:
