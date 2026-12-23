@@ -18,4 +18,4 @@ tools:
         selector: .PREFERRED_CALLNUMBER .displayElementText
       availability:
         selector: .availableNumber
-        required: true
+        required: false
