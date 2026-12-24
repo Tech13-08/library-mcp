@@ -7,3 +7,19 @@ So this captures a catalog search page, trims the DOM down, and gives it to a mo
 Turns out most libraries run one of a few catalog systems. Once a config works for one library, it becomes a template for that system. A new library on a known system just gets detected, set up from the template, and validated. No model call needed.
 
 Right now it works on 9 libraries across 4 systems (SirsiDynix, Vega, BiblioCommons, Innovative). The MCP server can list libraries, search a catalog, set up a new library, and save a config after validation.
+
+## Run it
+
+```bash
+make help
+make list
+make search LIBRARY=<library-slug> QUERY=<media-name>
+make setup NAME="<library-name>" URL="<search-url-with-media-name>"
+make prompt NAME="<library-name>" URL="<search-url-with-media-name>"
+make save DRAFT=drafts/<library-slug>.yaml
+make check CONFIG=configs/<library-slug>.yaml
+make test
+make system-test
+```
+
+setup is for a library on a known catalog system. prompt writes a prompt and draft config for an unknown system, then save validates the model-written config before putting it in configs/.

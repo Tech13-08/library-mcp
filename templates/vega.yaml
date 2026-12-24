@@ -4,8 +4,7 @@ tools:
     wait_for:
       selector: div.status
       timeout_ms: 15000
-    result:
-      selector: app-rollup-card
+    result_selector: app-rollup-card
     fields:
       title:
         selector: h2.card-title a
@@ -22,4 +21,3 @@ tools:
       availability:
         selector: div.status
         required: false
-        pattern: ^(.+)$

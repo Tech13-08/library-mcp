@@ -1,4 +1,5 @@
-"""Library config schema v2: CSS selectors grounded in DOM snapshot."""
+"""Library config schema"""
+
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -7,70 +8,140 @@ import yaml
 
 
 class ConfigError(ValueError):
+    """
+    Distinguishes value errors from this file apart from other sources
+    """
+
     pass
 
 
 @dataclass
-class FieldLocator:
+class FieldConfig:
+    """
+    selector: CSS selector
+    pattern: filter on the field's text
+    required: can field be empty or not
+    """
+
     selector: str
     pattern: str | None = None
     required: bool = False
 
 
 @dataclass
+class WaitConfig:
+    """
+    selector: until element of this selector exists
+    text_pattern: until element containing this text exists
+    timeout_ms: max wait time
+    """
+
+    selector: str | None = None
+    text_pattern: str | None = None
+    timeout_ms: int = 15000
+
+
+@dataclass
 class ToolConfig:
-    url_pattern: str
-    wait_for: dict | None
-    result: dict
-    fields: dict[str, FieldLocator]
+    """
+    url_template: URL with value placeholders
+    wait_for: what to wait for before this tool runs
+    result_selector: selector whose matches
+    are exactly the result elements, one match per result
+    fields: fields for each result element
+    """
+
+    url_template: str
+    wait_for: WaitConfig | None
+    result_selector: str
+    fields: dict[str, FieldConfig]
 
 
 @dataclass
 class LibraryConfig:
-    site: str
+    """slug name, library name, tool setups, catalog system for this library"""
+
+    slug: str
     name: str
-    version: int
     tools: dict[str, ToolConfig]
+    system: str | None = None
 
 
 def load_config(path: str) -> LibraryConfig:
-    raw = yaml.safe_load(Path(path).read_text())
-    if not raw.get("site"):
-        raise ConfigError("config missing site")
-    tools = {}
-    for tool_name, tool_raw in (raw.get("tools") or {}).items():
-        fields_raw = tool_raw.get("fields") or {}
-        if not fields_raw:
-            raise ConfigError(f"{tool_name}: fields empty")
-        fields = {}
-        for fname, fraw in fields_raw.items():
-            unknown = set(fraw) - {"selector", "pattern", "required"}
-            if unknown:
-                raise ConfigError(f"{tool_name}.{fname}: unknown keys {unknown}")
-            if not fraw.get("selector"):
-                raise ConfigError(f"{tool_name}.{fname}: selector required")
-            if fraw.get("pattern"):
-                try:
-                    re.compile(fraw["pattern"])
-                except re.error as e:
-                    raise ConfigError(f"{tool_name}.{fname}: bad pattern {e}") from e
-            fields[fname] = FieldLocator(**fraw)
-        placeholders = set(re.findall(r"\{(\w+)\}", tool_raw["url_pattern"]))
-        if placeholders - {"query"}:
-            raise ConfigError(f"{tool_name}: unknown placeholders {placeholders}")
-        if not (tool_raw.get("result") or {}).get("selector"):
-            raise ConfigError(f"{tool_name}: result.selector required")
-        for req in ("title",):
-            if req not in fields or not fields[req].required:
-                raise ConfigError(f"{tool_name}.{req} must exist and be required")
-        tools[tool_name] = ToolConfig(
-            url_pattern=tool_raw["url_pattern"],
-            wait_for=tool_raw.get("wait_for"),
-            result=tool_raw["result"],
-            fields=fields,
+    """Load and validate a library config YAML file"""
+    raw = yaml.safe_load(Path(path).read_text()) or {}
+    unknown = set(raw) - {"slug", "name", "system", "tools"}
+    if unknown:
+        raise ConfigError(f"unknown config keys: {sorted(unknown)}")
+    if not raw.get("slug"):
+        raise ConfigError("config missing slug")
+    if not raw.get("tools"):
+        raise ConfigError("config missing tools")
+    return LibraryConfig(
+        slug=raw["slug"],
+        name=raw.get("name") or raw["slug"],
+        tools={name: _load_tool(name, t) for name, t in raw["tools"].items()},
+        system=raw.get("system"),
+    )
+
+
+def _load_tool(name: str, raw: dict) -> ToolConfig:
+    """Validate one tool's raw YAML and build its ToolConfig"""
+    url_template = raw.get("url_template")
+    if not url_template:
+        raise ConfigError(f"{name}: url_template required")
+    placeholders = set(re.findall(r"\{(\w+)\}", url_template))
+    if placeholders != {"query"}:
+        raise ConfigError(
+            f"{name}: url_template placeholders must be {{query}}, got {placeholders}"
         )
-    return LibraryConfig(raw["site"], raw["name"], raw["version"], tools)
+    if not raw.get("result_selector"):
+        raise ConfigError(f"{name}: result_selector required")
+    if not raw.get("fields"):
+        raise ConfigError(f"{name}: fields empty")
+    fields = {f: _load_field(name, f, r) for f, r in raw["fields"].items()}
+    if "title" not in fields or not fields["title"].required:
+        raise ConfigError(f"{name}.title must exist and be required")
+    return ToolConfig(
+        url_template=url_template,
+        wait_for=_load_wait(name, raw.get("wait_for")),
+        result_selector=raw["result_selector"],
+        fields=fields,
+    )
+
+
+def _load_field(tool: str, name: str, raw: dict) -> FieldConfig:
+    """Validate one field's raw YAML and build its FieldConfig"""
+    unknown = set(raw) - {"selector", "pattern", "required"}
+    if unknown:
+        raise ConfigError(f"{tool}.{name}: unknown keys {unknown}")
+    if not raw.get("selector"):
+        raise ConfigError(f"{tool}.{name}: selector required")
+    if raw.get("pattern"):
+        try:
+            re.compile(raw["pattern"])
+        except re.error as e:
+            raise ConfigError(f"{tool}.{name}: bad pattern {e}") from e
+    return FieldConfig(**raw)
+
+
+def _load_wait(tool: str, raw: dict | None) -> WaitConfig | None:
+    """Validate one wait_for's raw YAML and builds its WaitConfig, or None if tool does not wait"""
+    if raw is None:
+        return None
+    unknown = set(raw) - {"selector", "text_pattern", "timeout_ms"}
+    if unknown:
+        raise ConfigError(f"{tool}.wait_for: unknown keys {unknown}")
+    if bool(raw.get("selector")) == bool(raw.get("text_pattern")):
+        raise ConfigError(f"{tool}.wait_for: set exactly one of selector/text_pattern")
+    if raw.get("text_pattern"):
+        try:
+            re.compile(raw["text_pattern"])
+        except re.error as e:
+            raise ConfigError(f"{tool}.wait_for: bad text_pattern {e}") from e
+    return WaitConfig(**raw)
 
 
 def save_config(cfg: LibraryConfig, path: str) -> None:
+    """Write a LibraryConfig back to YAML"""
     Path(path).write_text(yaml.safe_dump(asdict(cfg), sort_keys=False))

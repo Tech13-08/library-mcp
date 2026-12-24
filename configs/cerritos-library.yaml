@@ -1,14 +1,25 @@
-site: cerritos-library
+slug: cerritos-library
 name: Cerritos Library
-version: 2
 system: innovative
 tools:
   search_catalog:
-    url_pattern: "https://catalog.cerritos.gov/search/?searchtype=X&SORT=D&searcharg={query}"
-    wait_for: {selector: "div.briefcitItemsMain", timeout_ms: 15000}
-    result: {selector: "td.briefcitCell"}
+    url_template: https://catalog.cerritos.gov/search/?searchtype=X&SORT=D&searcharg={query}
+    wait_for:
+      selector: tr.bibItemsEntry
+      timeout_ms: 15000
+    result_selector: td.briefcitCell
     fields:
-      title: {selector: "h2.briefcitTitle a", required: true}
-      author: {selector: "div.briefcitDetailMain", required: false, pattern: "\\} ([^.]+\\.)"}
-      call_number: {selector: "tr.bibItemsEntry td", required: false}
-      availability: {selector: "tr.bibItemsEntry", required: false, pattern: "(CHECK SHELF|DUE[^\\n]*)"}
+      title:
+        selector: h2.briefcitTitle a
+        required: true
+      author:
+        selector: div.briefcitDetailMain
+        required: false
+        pattern: ([A-Za-z]+,\s*[A-Za-z.]+)
+      call_number:
+        selector: tr.bibItemsEntry td
+        required: false
+      availability:
+        selector: tr.bibItemsEntry
+        required: false
+        pattern: (CHECK SHELF|DUE[^\n]*)

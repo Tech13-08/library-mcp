@@ -4,20 +4,19 @@ tools:
     wait_for:
       selector: div.briefcitItemsMain
       timeout_ms: 15000
-    result:
-      selector: td.briefcitCell
+    result_selector: td.briefcitCell
     fields:
       title:
         selector: h2.briefcitTitle a
         required: true
       author:
         selector: div.briefcitDetailMain
+        pattern: ([A-Z][A-Za-z'.-]+, [^.]+?\.)
         required: false
-        pattern: \} ([^.]+\.)
       call_number:
         selector: tr.bibItemsEntry td
         required: false
       availability:
         selector: tr.bibItemsEntry
-        required: false
         pattern: (CHECK SHELF|DUE[^\n]*)
+        required: false

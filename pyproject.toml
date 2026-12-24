@@ -1,7 +1,7 @@
 [project]
 name = "library-mcp"
 version = "0.1.0"
-description = "Add your description here"
+description = "Turn public library catalogs into validated MCP search tools"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -18,5 +18,10 @@ dev = [
 ]
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
 [tool.ruff.lint]
 select = ["E", "F", "I"]
+ignore = ["E501"]
+
+[tool.ruff]
+line-length = 100

@@ -1,3 +1,5 @@
+"""Detect catalog system"""
+
 FINGERPRINTS = {
     "sirsidynix": ["results_cell", "availableNumber"],
     "vega": ["app-rollup-card", "card-title"],
@@ -7,6 +9,7 @@ FINGERPRINTS = {
 
 
 def detect_system(html: str) -> str | None:
+    """Return catalog system name if all its markers appear in HTML"""
     for system, markers in FINGERPRINTS.items():
         if all(m in html for m in markers):
             return system

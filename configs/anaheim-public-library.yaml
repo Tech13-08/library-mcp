@@ -1,15 +1,13 @@
-site: anaheim-public-library
+slug: anaheim-public-library
 name: Anaheim Public Library
-version: 2
 system: sirsidynix
 tools:
   search_catalog:
-    url_pattern: https://ana.ent.sirsi.net/client/en_US/virtual/search/results?qu={query}&te=
+    url_template: https://ana.ent.sirsi.net/client/en_US/virtual/search/results?qu={query}&te=
     wait_for:
       selector: span.availableNumber
       timeout_ms: 15000
-    result:
-      selector: div.results_cell
+    result_selector: div.results_cell
     fields:
       title:
         selector: div.INITIAL_TITLE_SRCH a.hideIE
@@ -25,5 +23,5 @@ tools:
         required: false
       availability:
         selector: span.availableNumber
-        required: false
         pattern: ^(\d+)$
+        required: false

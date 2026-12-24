@@ -4,8 +4,7 @@ tools:
     wait_for:
       selector: span.availableNumber
       timeout_ms: 15000
-    result:
-      selector: div.results_cell
+    result_selector: div.results_cell
     fields:
       title:
         selector: div.INITIAL_TITLE_SRCH a.hideIE
@@ -21,5 +20,5 @@ tools:
         required: false
       availability:
         selector: span.availableNumber
-        required: false
         pattern: ^(\d+)$
+        required: false

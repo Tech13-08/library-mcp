@@ -1,0 +1,126 @@
+"""Tests for MCP tool wrappers without live catalog access"""
+
+import pytest
+
+from src import mcp_server, setup
+from src.setup import UnknownSystem
+
+VALID_CONFIG = """
+slug: cerritos-library
+name: Cerritos Library
+system: innovative
+tools:
+  search_catalog:
+    url_template: "https://example.org/search?q={query}"
+    wait_for: {selector: ".result", timeout_ms: 15000}
+    result_selector: ".result"
+    fields:
+      title: {selector: "a.title", required: true}
+      availability: {selector: ".avail", required: true}
+"""
+
+
+def test_resolve_library(tmp_path, monkeypatch):
+    for slug in ["cerritos-library", "la-county-library", "long-beach-library"]:
+        (tmp_path / f"{slug}.yaml").write_text("")
+    monkeypatch.setattr(mcp_server, "CONFIGS_DIR", tmp_path)
+
+    assert mcp_server._resolve_library("cerritos-library").stem == "cerritos-library"
+    assert mcp_server._resolve_library("cerritos").stem == "cerritos-library"
+    with pytest.raises(ValueError, match="ambiguous library"):
+        mcp_server._resolve_library("library")
+    with pytest.raises(ValueError, match="unknown library"):
+        mcp_server._resolve_library("torrance")
+
+
+def test_list_libraries(tmp_path, monkeypatch):
+    (tmp_path / "cerritos-library.yaml").write_text(VALID_CONFIG)
+    monkeypatch.setattr(mcp_server, "CONFIGS_DIR", tmp_path)
+
+    assert mcp_server.list_libraries() == [
+        {"slug": "cerritos-library", "name": "Cerritos Library", "system": "innovative"}
+    ]
+
+
+def test_search_catalog_partial_slug(tmp_path, monkeypatch):
+    (tmp_path / "cerritos-library.yaml").write_text(VALID_CONFIG)
+    monkeypatch.setattr(mcp_server, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(
+        mcp_server,
+        "fetch_html",
+        lambda cfg, tool_name, query: f"<html>{cfg.slug}:{tool_name}:{query}</html>",
+    )
+    monkeypatch.setattr(
+        mcp_server,
+        "run_tool",
+        lambda cfg, tool_name, html: [{"slug": cfg.slug, "html": html}],
+    )
+
+    assert mcp_server.search_catalog("cerritos", "Steelheart") == [
+        {
+            "slug": "cerritos-library",
+            "html": "<html>cerritos-library:search_catalog:Steelheart</html>",
+        }
+    ]
+
+
+def test_setup_library_known_system(monkeypatch):
+    monkeypatch.setattr(
+        mcp_server,
+        "setup_from_template",
+        lambda name, search_url: {
+            "slug": "glendale-library",
+            "system": "bibliocommons",
+            "coverage": {"availability": 1.0},
+            "results": {"Steelheart": [{"title": "Steelheart"}]},
+        },
+    )
+
+    assert mcp_server.setup_library("Glendale Library", "https://example.org") == {
+        "status": "configured",
+        "slug": "glendale-library",
+        "system": "bibliocommons",
+        "coverage": {"availability": 1.0},
+    }
+
+
+def test_setup_library_unknown_system(monkeypatch):
+    def fake_setup(name, search_url):
+        raise UnknownSystem("<html>results</html>")
+
+    monkeypatch.setattr(mcp_server, "setup_from_template", fake_setup)
+    monkeypatch.setattr(
+        mcp_server,
+        "build_snapshot_prompt",
+        lambda name, url, html: f"prompt for {name}: {html}",
+    )
+
+    assert mcp_server.setup_library("New Library", "https://example.org") == {
+        "status": "unknown_system",
+        "prompt": "prompt for New Library: <html>results</html>",
+    }
+
+
+def test_save_config_invalid_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(setup, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(mcp_server, "CONFIGS_DIR", tmp_path)
+
+    result = mcp_server.save_config("slug: test-library\nname: Test Library\ntools: {}\n")
+
+    assert result["status"] == "invalid"
+    assert "missing tools" in result["error"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_save_config_valid(monkeypatch):
+    monkeypatch.setattr(
+        mcp_server,
+        "save_validated_config",
+        lambda cfg: {"coverage": {"availability": 0.9}},
+    )
+
+    assert mcp_server.save_config("slug: test-library\n") == {
+        "status": "saved",
+        "slug": "test-library",
+        "coverage": {"availability": 0.9},
+    }
