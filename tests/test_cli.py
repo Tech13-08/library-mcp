@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src import cli
+from src import cli, service
 from src.setup import UnknownSystem
 
 VALID_CONFIG = """
@@ -24,10 +24,10 @@ tools:
 
 def test_cmd_prompt_creates_prompt_and_draft(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "DRAFTS_DIR", tmp_path)
-    monkeypatch.setattr(cli, "fetch_url", lambda url: "<html>Steelheart</html>")
-    monkeypatch.setattr(cli, "snapshot_tree", lambda html, query: "Steelheart " * 40)
+    monkeypatch.setattr(service, "fetch_url", lambda url: "<html>Steelheart</html>")
+    monkeypatch.setattr(service, "snapshot_tree", lambda html, query: "Steelheart " * 40)
     monkeypatch.setattr(
-        cli, "build_snapshot_prompt", lambda name, url, html, query: "compile prompt"
+        service, "build_snapshot_prompt", lambda name, url, html, query: "compile prompt"
     )
     args = SimpleNamespace(
         name="New Library",
@@ -59,7 +59,7 @@ def test_cmd_save_valid(tmp_path, monkeypatch, capsys):
     draft_path = tmp_path / "new-library.yaml"
     draft_path.write_text("slug: new-library\n")
     monkeypatch.setattr(
-        cli,
+        service,
         "save_validated_config",
         lambda cfg: {"path": "configs/new-library.yaml", "coverage": {"availability": 0.9}},
     )
@@ -85,10 +85,10 @@ def test_cmd_save_invalid_writes_repair_prompt(tmp_path, monkeypatch):
     def fake_save(cfg):
         raise ValueError("availability coverage too low")
 
-    monkeypatch.setattr(cli, "save_validated_config", fake_save)
-    monkeypatch.setattr(cli, "fetch_url", lambda url: "<html>Steelheart</html>")
+    monkeypatch.setattr(service, "save_validated_config", fake_save)
+    monkeypatch.setattr(service, "fetch_url", lambda url: "<html>Steelheart</html>")
     monkeypatch.setattr(
-        cli,
+        service,
         "build_repair_prompt",
         lambda config_text, error, html: f"repair: {error}\n{html}\n{config_text}",
     )
@@ -104,7 +104,7 @@ def test_cmd_save_invalid_writes_repair_prompt(tmp_path, monkeypatch):
 
 def test_cmd_setup_known_system(monkeypatch, capsys):
     monkeypatch.setattr(
-        cli,
+        service,
         "setup_from_template",
         lambda name, search_url: {
             "system": "bibliocommons",
@@ -126,8 +126,8 @@ def test_cmd_setup_unknown_system(monkeypatch, capsys):
     def fake_setup(name, search_url):
         raise UnknownSystem("<html>results</html>")
 
-    monkeypatch.setattr(cli, "setup_from_template", fake_setup)
-    monkeypatch.setattr(cli, "build_snapshot_prompt", lambda name, url, html: "compile prompt")
+    monkeypatch.setattr(service, "setup_from_template", fake_setup)
+    monkeypatch.setattr(service, "build_snapshot_prompt", lambda name, url, html: "compile prompt")
     args = SimpleNamespace(name="New Library", search_url="https://example.org")
 
     cli.cmd_setup(args)
@@ -137,10 +137,12 @@ def test_cmd_setup_unknown_system(monkeypatch, capsys):
 
 def test_cmd_list_and_search(tmp_path, monkeypatch, capsys):
     (tmp_path / "cerritos-library.yaml").write_text(VALID_CONFIG)
-    monkeypatch.setattr(cli, "CONFIGS_DIR", tmp_path)
-    monkeypatch.setattr(cli, "fetch_html", lambda cfg, tool_name, query: "<html>Steelheart</html>")
+    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
     monkeypatch.setattr(
-        cli,
+        service, "fetch_html", lambda cfg, tool_name, query: "<html>Steelheart</html>"
+    )
+    monkeypatch.setattr(
+        service,
         "run_tool",
         lambda cfg, tool_name, html: [{"title": "Steelheart", "availability": "CHECK SHELF"}],
     )

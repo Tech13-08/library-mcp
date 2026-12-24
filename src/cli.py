@@ -6,17 +6,10 @@ import time
 
 import yaml
 
-from src.capture import fetch_html, fetch_url
-from src.config import load_config
-from src.prompt import build_repair_prompt, build_snapshot_prompt
-from src.setup import UnknownSystem, save_validated_config, setup_from_template, slugify
-from src.snapshot import snapshot_tree
-from src.tool_runner import run_tool
-from src.validate import coverage, validate_config
+from src import service
+from src.setup import slugify
 
 DRAFTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "drafts"
-
-CONFIGS_DIR = pathlib.Path(__file__).resolve().parents[1] / "configs"
 
 
 def _draft_config_text(name: str, search_url: str, query: str, draft_path: pathlib.Path) -> str:
@@ -50,30 +43,19 @@ def _write_repair_prompt(
     config_text: str, cfg, error: Exception, draft_path: pathlib.Path
 ) -> pathlib.Path:
     """Write repair prompt file for failed draft config"""
-    slug = draft_path.stem
-    html = ""
-    if isinstance(cfg, dict):
-        if isinstance(cfg.get("slug"), str) and slugify(cfg["slug"]):
-            slug = slugify(cfg["slug"])
-        try:
-            url_template = cfg["tools"]["search_catalog"]["url_template"]
-            if isinstance(url_template, str) and "{query}" in url_template:
-                html = fetch_url(url_template.replace("{query}", "Steelheart"))
-        except Exception:
-            html = ""
+    slug, prompt = service.repair_prompt(config_text, cfg, error, draft_path.stem)
     DRAFTS_DIR.mkdir(parents=True, exist_ok=True)
     repair_path = DRAFTS_DIR / f"{slug}.repair.txt"
-    repair_path.write_text(build_repair_prompt(config_text, str(error), html))
+    repair_path.write_text(prompt)
     return repair_path
 
 
 def cmd_setup(args) -> None:
     """Set up library from template, fallback is printing prompt"""
     start = time.time()
-    try:
-        result = setup_from_template(args.name, args.search_url)
-    except UnknownSystem as e:
-        print(build_snapshot_prompt(args.name, args.search_url, e.html))
+    result = service.setup_library(args.name, args.search_url)
+    if result["status"] == "unknown_system":
+        print(result["prompt"])
         return
     print(f"detected: {result['system']}")
     print('test query on the book "Steelheart", first 2 rows:')
@@ -85,11 +67,10 @@ def cmd_setup(args) -> None:
 
 def cmd_prompt(args) -> None:
     """Write compile prompt and draft config file for unknown catalog system"""
-    html = fetch_url(args.search_url)
-    tree = snapshot_tree(html, args.query)
-    if len(tree) < 300 or "403" in tree[:200] or "Forbidden" in tree[:200]:
-        raise SystemExit(f"capture looks blocked or empty:\n{tree[:300]}")
-    prompt = build_snapshot_prompt(args.name, args.search_url, html, args.query)
+    try:
+        prompt = service.build_setup_prompt(args.name, args.search_url, args.query)
+    except ValueError as e:
+        raise SystemExit(str(e)) from e
 
     slug = slugify(args.name)
     DRAFTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -119,10 +100,8 @@ def cmd_save(args) -> None:
         raise SystemExit(f"draft config not found: {draft_path}") from None
     cfg = None
     try:
-        cfg = yaml.safe_load(config_text)
-        if not isinstance(cfg, dict):
-            raise ValueError("config YAML must be a mapping")
-        saved = save_validated_config(cfg)
+        cfg = service.parse_config(config_text)
+        saved = service.save_config(config_text)
     except Exception as e:
         repair_path = _write_repair_prompt(config_text, cfg, e, draft_path)
         raise SystemExit(
@@ -137,23 +116,19 @@ def cmd_save(args) -> None:
 
 def cmd_search(args) -> None:
     """Search configured library catalog"""
-    cfg = load_config(str(CONFIGS_DIR / f"{args.library}.yaml"))
-    html = fetch_html(cfg, "search_catalog", query=args.query)
-    for row in run_tool(cfg, "search_catalog", html):
+    for row in service.search_catalog(args.library, args.query):
         print(row)
 
 
 def cmd_list(args) -> None:
     """List configured libraries"""
-    for path in sorted(CONFIGS_DIR.glob("*.yaml")):
-        cfg = load_config(str(path))
-        print(f"{cfg.slug}: {cfg.name} ({cfg.system or 'unknown'})")
+    for library in service.list_libraries():
+        print(f"{library['slug']}: {library['name']} ({library['system']})")
 
 
 def cmd_check(args) -> None:
     """Check the health of a config against live catalog"""
-    results = validate_config(args.path)
-    print(coverage(results))
+    print(service.check_config(args.path)["coverage"])
 
 
 def main() -> None:

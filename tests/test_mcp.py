@@ -2,7 +2,7 @@
 
 import pytest
 
-from src import mcp_server, setup
+from src import mcp_server, service, setup
 from src.setup import UnknownSystem
 
 VALID_CONFIG = """
@@ -23,19 +23,19 @@ tools:
 def test_resolve_library(tmp_path, monkeypatch):
     for slug in ["cerritos-library", "la-county-library", "long-beach-library"]:
         (tmp_path / f"{slug}.yaml").write_text("")
-    monkeypatch.setattr(mcp_server, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
 
-    assert mcp_server._resolve_library("cerritos-library").stem == "cerritos-library"
-    assert mcp_server._resolve_library("cerritos").stem == "cerritos-library"
+    assert service.resolve_library("cerritos-library").stem == "cerritos-library"
+    assert service.resolve_library("cerritos").stem == "cerritos-library"
     with pytest.raises(ValueError, match="ambiguous library"):
-        mcp_server._resolve_library("library")
+        service.resolve_library("library")
     with pytest.raises(ValueError, match="unknown library"):
-        mcp_server._resolve_library("torrance")
+        service.resolve_library("torrance")
 
 
 def test_list_libraries(tmp_path, monkeypatch):
     (tmp_path / "cerritos-library.yaml").write_text(VALID_CONFIG)
-    monkeypatch.setattr(mcp_server, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
 
     assert mcp_server.list_libraries() == [
         {"slug": "cerritos-library", "name": "Cerritos Library", "system": "innovative"}
@@ -44,14 +44,14 @@ def test_list_libraries(tmp_path, monkeypatch):
 
 def test_search_catalog_partial_slug(tmp_path, monkeypatch):
     (tmp_path / "cerritos-library.yaml").write_text(VALID_CONFIG)
-    monkeypatch.setattr(mcp_server, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
     monkeypatch.setattr(
-        mcp_server,
+        service,
         "fetch_html",
         lambda cfg, tool_name, query: f"<html>{cfg.slug}:{tool_name}:{query}</html>",
     )
     monkeypatch.setattr(
-        mcp_server,
+        service,
         "run_tool",
         lambda cfg, tool_name, html: [{"slug": cfg.slug, "html": html}],
     )
@@ -66,7 +66,7 @@ def test_search_catalog_partial_slug(tmp_path, monkeypatch):
 
 def test_setup_library_known_system(monkeypatch):
     monkeypatch.setattr(
-        mcp_server,
+        service,
         "setup_from_template",
         lambda name, search_url: {
             "slug": "glendale-library",
@@ -88,9 +88,9 @@ def test_setup_library_unknown_system(monkeypatch):
     def fake_setup(name, search_url):
         raise UnknownSystem("<html>results</html>")
 
-    monkeypatch.setattr(mcp_server, "setup_from_template", fake_setup)
+    monkeypatch.setattr(service, "setup_from_template", fake_setup)
     monkeypatch.setattr(
-        mcp_server,
+        service,
         "build_snapshot_prompt",
         lambda name, url, html: f"prompt for {name}: {html}",
     )
@@ -103,7 +103,7 @@ def test_setup_library_unknown_system(monkeypatch):
 
 def test_save_config_invalid_writes_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(setup, "CONFIGS_DIR", tmp_path)
-    monkeypatch.setattr(mcp_server, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
 
     result = mcp_server.save_config("slug: test-library\nname: Test Library\ntools: {}\n")
 
@@ -114,7 +114,7 @@ def test_save_config_invalid_writes_nothing(tmp_path, monkeypatch):
 
 def test_save_config_valid(monkeypatch):
     monkeypatch.setattr(
-        mcp_server,
+        service,
         "save_validated_config",
         lambda cfg: {"coverage": {"availability": 0.9}},
     )
