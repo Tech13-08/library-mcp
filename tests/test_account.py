@@ -70,3 +70,40 @@ def test_classify_logged_in_from_account_tabs():
 def test_classify_unknown_without_enough_markers():
     state = account.classify_state(False, "Catalog search", ["Checkouts", "Holds"])
     assert state == {"state": "unknown", "markers": []}
+
+
+def test_parse_checkouts_html():
+    cfg = account.load_account_config("la-county")
+    html = """
+    <table id="myCheckouts_checkoutslistnonmobile_table">
+      <tr><th>Title / Author</th><th>Times Renewed</th><th>Date Due</th></tr>
+      <tr class="checkoutsLine">
+        <td class="checkoutsAlert"></td>
+        <td class="checkoutsCoverArt"></td>
+        <td class="checkoutsBookInfo">
+          <a class="hideIE" href="#">Firefight</a>
+          <div class="checkouts_author">Sanderson, Brandon</div>
+          <span class="fieldValue checkouts_callNumber">Fiction in Young Adult</span>
+        </td>
+        <td class="checkoutsRenewCount">0</td>
+        <td class="checkoutsDueDate">1/5/27</td>
+      </tr>
+    </table>
+    """
+    assert account.parse_checkouts_html(html, cfg) == [
+        {
+            "title": "Firefight",
+            "author": "Sanderson, Brandon",
+            "call_number": "Fiction in Young Adult",
+            "renew_count": 0,
+            "due_date": "1/5/27",
+        }
+    ]
+
+
+def test_parse_holds_summary():
+    text = "Digital Holds\\nLibrary Holds\\nItems on Hold: 0\\nReady for Pickup: 0"
+    assert account.parse_holds_summary(text) == {
+        "items_on_hold": 0,
+        "ready_for_pickup": 0,
+    }

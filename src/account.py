@@ -2,10 +2,12 @@
 
 import json
 import pathlib
+import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import yaml
+from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
 from src.capture import SETTLE_MS, USER_AGENT
@@ -29,6 +31,9 @@ class AccountConfig:
     password_selector: login password field selector
     submit_selector: login submit selector
     logged_in_texts: visible account page markers
+    tabs: tab selectors by account section
+    checkouts: checkout table extraction config
+    holds: holds panel extraction config
     """
 
     slug: str
@@ -40,6 +45,9 @@ class AccountConfig:
     password_selector: str
     submit_selector: str
     logged_in_texts: list[str]
+    tabs: dict
+    checkouts: dict
+    holds: dict
 
 
 def load_account_config(library: str) -> AccountConfig:
@@ -50,7 +58,7 @@ def load_account_config(library: str) -> AccountConfig:
         raise ValueError(f"account not configured for {public.slug}")
 
     raw = yaml.safe_load(path.read_text()) or {}
-    unknown = set(raw) - {"account_url", "login", "logged_in_texts"}
+    unknown = set(raw) - {"account_url", "login", "logged_in_texts", "tabs", "checkouts", "holds"}
     if unknown:
         raise ValueError(f"unknown account config keys: {sorted(unknown)}")
 
@@ -71,6 +79,9 @@ def load_account_config(library: str) -> AccountConfig:
         "password_selector": login.get("password_selector"),
         "submit_selector": login.get("submit_selector"),
         "logged_in_texts": raw.get("logged_in_texts"),
+        "tabs": raw.get("tabs"),
+        "checkouts": raw.get("checkouts"),
+        "holds": raw.get("holds"),
     }
     missing = [key for key, value in account_fields.items() if not value]
     if missing:
@@ -202,5 +213,101 @@ def account_status(library: str) -> dict:
             if state["state"] == "logged_in":
                 _save_session(context, cfg)
             return {"slug": cfg.slug, "session": str(path), **state}
+        finally:
+            browser.close()
+
+
+def _clean_text(value: str) -> str:
+    """Collapse whitespace in extracted text"""
+    return " ".join(value.split())
+
+
+def parse_checkouts_html(html: str, cfg: AccountConfig) -> list[dict]:
+    """Parse checkout rows from account page HTML"""
+    soup = BeautifulSoup(html, "html.parser")
+    table = soup.select_one(cfg.checkouts["table_selector"])
+    if table is None:
+        return []
+
+    rows = []
+    for row_el in table.select(cfg.checkouts["row_selector"]):
+        row = {}
+        for name, field in cfg.checkouts["fields"].items():
+            el = row_el.select_one(field["selector"])
+            value = _clean_text(el.get_text(" ", strip=True)) if el else None
+            pattern = field.get("pattern")
+            if value and pattern:
+                match = re.search(pattern, value)
+                value = match.group(1) if match and match.groups() else None
+            if name == "renew_count" and value and value.isdigit():
+                value = int(value)
+            row[name] = value if value not in ("", None) else None
+        rows.append(row)
+    return rows
+
+
+def parse_holds_summary(text: str) -> dict:
+    """Parse holds counts from account panel text"""
+
+    def count(label: str) -> int | None:
+        match = re.search(rf"{re.escape(label)}:\s*(\d+)", text)
+        return int(match.group(1)) if match else None
+
+    return {
+        "items_on_hold": count("Items on Hold"),
+        "ready_for_pickup": count("Ready for Pickup"),
+    }
+
+
+def _open_tab(page, cfg: AccountConfig, name: str) -> None:
+    """Open one account tab"""
+    page.locator(cfg.tabs[name]).first.click()
+    page.wait_for_timeout(SETTLE_MS)
+
+
+def account_snapshot(library: str) -> dict:
+    """Read checkouts and holds summary from the saved account session"""
+    cfg = load_account_config(library)
+    path = session_path(cfg.slug)
+    if not path.exists():
+        return {
+            "slug": cfg.slug,
+            "session": str(path),
+            "state": "login_required",
+            "markers": [],
+            "checkouts": [],
+            "holds": None,
+        }
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            context = browser.new_context(user_agent=USER_AGENT, storage_state=str(path))
+            page = _open_account_page(context, cfg)
+            state = _page_state(page, cfg)
+            if state["state"] != "logged_in":
+                return {
+                    "slug": cfg.slug,
+                    "session": str(path),
+                    **state,
+                    "checkouts": [],
+                    "holds": None,
+                }
+
+            _open_tab(page, cfg, "checkouts")
+            checkouts = parse_checkouts_html(page.content(), cfg)
+
+            _open_tab(page, cfg, "holds")
+            holds_text = page.locator(cfg.holds["panel_selector"]).inner_text(timeout=5000)
+            holds = parse_holds_summary(holds_text)
+
+            _save_session(context, cfg)
+            return {
+                "slug": cfg.slug,
+                "session": str(path),
+                **state,
+                "checkouts": checkouts,
+                "holds": holds,
+            }
         finally:
             browser.close()

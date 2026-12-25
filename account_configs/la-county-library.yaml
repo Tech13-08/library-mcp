@@ -10,3 +10,23 @@ logged_in_texts:
   - Holds
   - Fines
   - Log Out
+tabs:
+  checkouts: 'a[href="#checkoutsTab"]'
+  holds: 'a[href="#holdsTab"]'
+checkouts:
+  table_selector: "#myCheckouts_checkoutslistnonmobile_table"
+  row_selector: "tr.checkoutsLine"
+  fields:
+    title:
+      selector: "a.hideIE"
+    author:
+      selector: ".checkouts_author"
+      pattern: '^(.+?)[,\s]*$'
+    call_number:
+      selector: ".checkouts_callNumber"
+    renew_count:
+      selector: "td.checkoutsRenewCount"
+    due_date:
+      selector: "td.checkoutsDueDate"
+holds:
+  panel_selector: "#holdsTab"

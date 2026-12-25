@@ -145,6 +145,23 @@ def cmd_account(args) -> None:
     print(account.account_status(args.library))
 
 
+def cmd_checkouts(args) -> None:
+    """List current library checkouts"""
+    snapshot = account.account_snapshot(args.library)
+    if snapshot["state"] != "logged_in":
+        raise SystemExit(f"account state: {snapshot['state']}, run login first")
+    for row in snapshot["checkouts"]:
+        print(row)
+
+
+def cmd_holds(args) -> None:
+    """Show current library holds summary"""
+    snapshot = account.account_snapshot(args.library)
+    if snapshot["state"] != "logged_in":
+        raise SystemExit(f"account state: {snapshot['state']}, run login first")
+    print(snapshot["holds"])
+
+
 def main() -> None:
     """Parse subcommand and execute"""
     parser = argparse.ArgumentParser(prog="library-mcp")
@@ -185,6 +202,14 @@ def main() -> None:
     p = sub.add_parser("account")
     p.add_argument("library")
     p.set_defaults(func=cmd_account)
+
+    p = sub.add_parser("checkouts")
+    p.add_argument("library")
+    p.set_defaults(func=cmd_checkouts)
+
+    p = sub.add_parser("holds")
+    p.add_argument("library")
+    p.set_defaults(func=cmd_holds)
 
     args = parser.parse_args()
     args.func(args)
