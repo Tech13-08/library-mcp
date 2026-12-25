@@ -6,7 +6,7 @@ import time
 
 import yaml
 
-from src import service
+from src import account, service
 from src.config import slugify
 
 DRAFTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "drafts"
@@ -131,6 +131,20 @@ def cmd_check(args) -> None:
     print(service.check_config(args.path)["coverage"])
 
 
+def cmd_login(args) -> None:
+    """Open browser for manual account login"""
+
+    def wait_for_user() -> None:
+        input("Log in in your browser, wait for your account page, then press Enter here: ")
+
+    print(account.login(args.library, wait_for_user))
+
+
+def cmd_account(args) -> None:
+    """Check saved account session state"""
+    print(account.account_status(args.library))
+
+
 def main() -> None:
     """Parse subcommand and execute"""
     parser = argparse.ArgumentParser(prog="library-mcp")
@@ -163,6 +177,14 @@ def main() -> None:
     p = sub.add_parser("check")
     p.add_argument("path")
     p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("login")
+    p.add_argument("library")
+    p.set_defaults(func=cmd_login)
+
+    p = sub.add_parser("account")
+    p.add_argument("library")
+    p.set_defaults(func=cmd_account)
 
     args = parser.parse_args()
     args.func(args)

@@ -1,0 +1,12 @@
+account_url: https://catalog.lacountylibrary.org/client/en_US/default/search/account?
+login:
+  open_selector: 'a.loginLink:has-text("My Account")'
+  username_selector: "#j_username"
+  password_selector: "#j_password"
+  submit_selector: "#submit_0"
+logged_in_texts:
+  - Personal Information
+  - Checkouts
+  - Holds
+  - Fines
+  - Log Out

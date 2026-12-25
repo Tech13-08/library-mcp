@@ -1,0 +1,72 @@
+"""Tests for account config and state classification"""
+
+import pytest
+
+from src import account
+
+
+def test_load_la_county_account_config():
+    cfg = account.load_account_config("la-county")
+    assert cfg.slug == "la-county-library"
+    assert cfg.name == "LA County Library"
+    assert cfg.system == "sirsidynix"
+    assert cfg.open_selector == 'a.loginLink:has-text("My Account")'
+    assert cfg.username_selector == "#j_username"
+    assert cfg.password_selector == "#j_password"
+    assert cfg.account_url.startswith("https://")
+
+
+def test_unknown_library():
+    with pytest.raises(ValueError, match="unknown library"):
+        account.load_account_config("not-a-library")
+
+
+def test_account_not_configured():
+    with pytest.raises(ValueError, match="account not configured for cerritos-library"):
+        account.load_account_config("cerritos")
+
+
+def test_session_path_is_local_and_slugified():
+    path = account.session_path("LA County Library")
+    assert path.parts[-3:] == (".library-mcp", "sessions", "la-county-library.json")
+
+
+def test_filter_storage_state_keeps_account_host_only():
+    state = {
+        "cookies": [
+            {"name": "a", "domain": ".lacountylibrary.org"},
+            {"name": "b", "domain": "catalog.lacountylibrary.org"},
+            {"name": "c", "domain": ".bing.com"},
+        ],
+        "origins": [
+            {"origin": "https://catalog.lacountylibrary.org", "localStorage": []},
+            {"origin": "https://www.bing.com", "localStorage": []},
+        ],
+    }
+    filtered = account.filter_storage_state(
+        state, "https://catalog.lacountylibrary.org/client/en_US/default/search/account?"
+    )
+    assert [cookie["name"] for cookie in filtered["cookies"]] == ["a", "b"]
+    assert [origin["origin"] for origin in filtered["origins"]] == [
+        "https://catalog.lacountylibrary.org"
+    ]
+
+
+def test_classify_login_required_wins_over_markers():
+    state = account.classify_state(True, "Checkouts Holds Fines Log Out", ["Checkouts", "Log Out"])
+    assert state == {"state": "login_required", "markers": []}
+
+
+def test_classify_logged_in_from_account_tabs():
+    state = account.classify_state(
+        False,
+        "Personal Information Checkouts Holds Fines",
+        ["Personal Information", "Checkouts", "Holds", "Fines", "Log Out"],
+    )
+    assert state["state"] == "logged_in"
+    assert state["markers"] == ["Personal Information", "Checkouts", "Holds", "Fines"]
+
+
+def test_classify_unknown_without_enough_markers():
+    state = account.classify_state(False, "Catalog search", ["Checkouts", "Holds"])
+    assert state == {"state": "unknown", "markers": []}
