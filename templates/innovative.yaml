@@ -17,6 +17,7 @@ tools:
         selector: tr.bibItemsEntry td
         required: false
       availability:
-        selector: tr.bibItemsEntry
-        pattern: (CHECK SHELF|DUE[^\n]*)
+        selector: div.briefcitItemsMain
         required: false
+        pattern: \b(CHECK SHELF|DUE(?:\s+\d{2}-\d{2}-\d{2})?|AVAILABLE|ON HOLD|LIB
+          USE ONLY|IN PROCESS|MISSING|LOST|BILLED|STORAGE)\b

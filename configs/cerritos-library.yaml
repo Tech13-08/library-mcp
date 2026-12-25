@@ -5,7 +5,7 @@ tools:
   search_catalog:
     url_template: https://catalog.cerritos.gov/search/?searchtype=X&SORT=D&searcharg={query}
     wait_for:
-      selector: tr.bibItemsEntry
+      selector: div.briefcitItemsMain
       timeout_ms: 15000
     result_selector: td.briefcitCell
     fields:
@@ -20,6 +20,7 @@ tools:
         selector: tr.bibItemsEntry td
         required: false
       availability:
-        selector: tr.bibItemsEntry
+        selector: div.briefcitItemsMain
         required: false
-        pattern: (CHECK SHELF|DUE[^\n]*)
+        pattern: \b(CHECK SHELF|DUE(?:\s+\d{2}-\d{2}-\d{2})?|AVAILABLE|ON HOLD|LIB
+          USE ONLY|IN PROCESS|MISSING|LOST|BILLED|STORAGE)\b
