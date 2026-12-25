@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src import cli, service
+from src import cli, config, service
 from src.setup import UnknownSystem
 
 VALID_CONFIG = """
@@ -137,6 +137,7 @@ def test_cmd_setup_unknown_system(monkeypatch, capsys):
 
 def test_cmd_list_and_search(tmp_path, monkeypatch, capsys):
     (tmp_path / "cerritos-library.yaml").write_text(VALID_CONFIG)
+    monkeypatch.setattr(config, "CONFIGS_DIR", tmp_path)
     monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
     monkeypatch.setattr(
         service, "fetch_html", lambda cfg, tool_name, query: "<html>Steelheart</html>"

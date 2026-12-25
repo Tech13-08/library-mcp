@@ -3,8 +3,9 @@
 import pytest
 import yaml
 
-from src import setup
-from src.setup import UnknownSystem, save_validated_config, setup_from_template, slugify
+from src import config, setup
+from src.config import slugify
+from src.setup import UnknownSystem, save_validated_config, setup_from_template
 
 
 def _cfg():
@@ -148,5 +149,5 @@ def test_setup_from_template_known_system(tmp_path, monkeypatch):
 
 
 def test_setup_dirs_are_absolute():
-    assert setup.CONFIGS_DIR.is_absolute()
+    assert config.CONFIGS_DIR.is_absolute()
     assert setup.TEMPLATES_DIR.is_absolute()

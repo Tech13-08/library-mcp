@@ -1,36 +1,14 @@
 """Core library operations shared by CLI and MCP"""
 
-import pathlib
-
 import yaml
 
 from src.capture import fetch_html, fetch_url
-from src.config import load_config
+from src.config import CONFIGS_DIR, load_config, resolve_library, slugify
 from src.prompt import build_repair_prompt, build_snapshot_prompt
-from src.setup import (
-    CONFIGS_DIR,
-    UnknownSystem,
-    save_validated_config,
-    setup_from_template,
-    slugify,
-)
+from src.setup import UnknownSystem, save_validated_config, setup_from_template
 from src.snapshot import snapshot_tree
 from src.tool_runner import run_tool
 from src.validate import coverage, validate_config
-
-
-def resolve_library(library: str) -> pathlib.Path:
-    """Resolve exact or partial library slug to config path"""
-    requested = slugify(library)
-    by_slug = {path.stem: path for path in sorted(CONFIGS_DIR.glob("*.yaml"))}
-    if requested in by_slug:
-        return by_slug[requested]
-    matches = [slug for slug in by_slug if requested and requested in slug]
-    if len(matches) == 1:
-        return by_slug[matches[0]]
-    if len(matches) > 1:
-        raise ValueError(f"ambiguous library {library!r}, matches: {matches}")
-    raise ValueError(f"unknown library {library!r}, configured: {sorted(by_slug)}")
 
 
 def list_libraries() -> list[dict]:

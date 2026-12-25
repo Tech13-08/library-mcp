@@ -1,16 +1,15 @@
 """Set up new library from catalog system template"""
 
 import pathlib
-import re
 import tempfile
 
 import yaml
 
 from src.capture import fetch_url
+from src.config import CONFIGS_DIR, slugify
 from src.detect import detect_system
 from src.validate import coverage, validate_config
 
-CONFIGS_DIR = pathlib.Path(__file__).resolve().parents[1] / "configs"
 TEMPLATES_DIR = pathlib.Path(__file__).resolve().parents[1] / "templates"
 
 
@@ -55,11 +54,6 @@ def _fill_system(cfg: dict) -> None:
     ordered.update((key, value) for key, value in cfg.items() if key not in ordered)
     cfg.clear()
     cfg.update(ordered)
-
-
-def slugify(name: str) -> str:
-    """Library name to URL-safe slug"""
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
 def save_validated_config(cfg: dict) -> dict:

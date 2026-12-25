@@ -7,7 +7,7 @@ import time
 import yaml
 
 from src import service
-from src.setup import slugify
+from src.config import slugify
 
 DRAFTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "drafts"
 

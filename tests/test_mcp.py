@@ -2,7 +2,7 @@
 
 import pytest
 
-from src import mcp_server, service, setup
+from src import config, mcp_server, service, setup
 from src.setup import UnknownSystem
 
 VALID_CONFIG = """
@@ -23,14 +23,14 @@ tools:
 def test_resolve_library(tmp_path, monkeypatch):
     for slug in ["cerritos-library", "la-county-library", "long-beach-library"]:
         (tmp_path / f"{slug}.yaml").write_text("")
-    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIGS_DIR", tmp_path)
 
-    assert service.resolve_library("cerritos-library").stem == "cerritos-library"
-    assert service.resolve_library("cerritos").stem == "cerritos-library"
+    assert config.resolve_library("cerritos-library").stem == "cerritos-library"
+    assert config.resolve_library("cerritos").stem == "cerritos-library"
     with pytest.raises(ValueError, match="ambiguous library"):
-        service.resolve_library("library")
+        config.resolve_library("library")
     with pytest.raises(ValueError, match="unknown library"):
-        service.resolve_library("torrance")
+        config.resolve_library("torrance")
 
 
 def test_list_libraries(tmp_path, monkeypatch):
@@ -44,7 +44,7 @@ def test_list_libraries(tmp_path, monkeypatch):
 
 def test_search_catalog_partial_slug(tmp_path, monkeypatch):
     (tmp_path / "cerritos-library.yaml").write_text(VALID_CONFIG)
-    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIGS_DIR", tmp_path)
     monkeypatch.setattr(
         service,
         "fetch_html",
@@ -103,7 +103,6 @@ def test_setup_library_unknown_system(monkeypatch):
 
 def test_save_config_invalid_writes_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(setup, "CONFIGS_DIR", tmp_path)
-    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
 
     result = mcp_server.save_config("slug: test-library\nname: Test Library\ntools: {}\n")
 

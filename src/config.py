@@ -6,6 +6,8 @@ from pathlib import Path
 
 import yaml
 
+CONFIGS_DIR = Path(__file__).resolve().parents[1] / "configs"
+
 
 class ConfigError(ValueError):
     """
@@ -65,6 +67,25 @@ class LibraryConfig:
     name: str
     tools: dict[str, ToolConfig]
     system: str | None = None
+
+
+def slugify(name: str) -> str:
+    """Library name to URL-safe slug"""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def resolve_library(library: str) -> Path:
+    """Resolve exact or partial library slug to config path"""
+    requested = slugify(library)
+    by_slug = {path.stem: path for path in sorted(CONFIGS_DIR.glob("*.yaml"))}
+    if requested in by_slug:
+        return by_slug[requested]
+    matches = [slug for slug in by_slug if requested and requested in slug]
+    if len(matches) == 1:
+        return by_slug[matches[0]]
+    if len(matches) > 1:
+        raise ValueError(f"ambiguous library {library!r}, matches: {matches}")
+    raise ValueError(f"unknown library {library!r}, configured: {sorted(by_slug)}")
 
 
 def load_config(path: str) -> LibraryConfig:
