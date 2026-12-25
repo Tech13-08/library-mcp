@@ -39,11 +39,6 @@ def _config_from_template(name: str, search_url: str, system: str) -> dict:
     }
 
 
-def slugify(name: str) -> str:
-    """Library name to URL-safe slug"""
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-
-
 def _fill_system(cfg: dict) -> None:
     """Fill missing catalog system from page fingerprints"""
     if cfg.get("system"):
@@ -60,6 +55,11 @@ def _fill_system(cfg: dict) -> None:
     ordered.update((key, value) for key, value in cfg.items() if key not in ordered)
     cfg.clear()
     cfg.update(ordered)
+
+
+def slugify(name: str) -> str:
+    """Library name to URL-safe slug"""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
 def save_validated_config(cfg: dict) -> dict:
