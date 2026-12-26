@@ -1,6 +1,7 @@
 """Library account write actions"""
 
 import calendar
+import re
 from datetime import date
 
 from urllib.parse import quote_plus
@@ -33,13 +34,18 @@ def parse_hold_candidates(html: str, result_selector: str) -> list[dict]:
             if link_text and link_text != title:
                 author = _clean_text(link_text)
                 break
+        cell_text = _clean_text(cell.get_text(" ", strip=True))
+        format_match = re.search(r"Format: ([^ ]+(?: [^ ]+)?) Available:", cell_text)
+        available_match = re.search(r"Available: ([^ ]+)", cell_text)
         candidates.append(
             {
                 "index": index,
                 "title": title,
                 "author": author,
+                "format": format_match.group(1) if format_match else None,
+                "available": available_match.group(1) if available_match else None,
                 "record_id": checkbox.get("value") if checkbox else None,
-                "text": _clean_text(cell.get_text(" ", strip=True))[:240],
+                "text": cell_text[:180],
             }
         )
     return candidates
@@ -75,11 +81,24 @@ def place_hold(
             return _account_result(cfg, state, placed=False)
         action = _place_hold_config(cfg)
         candidates = _open_search(page, cfg, query)
-        if index < 0 or index >= len(candidates):
-            raise ValueError(f"candidate index out of range: {index}")
-        candidate = candidates[index]
-        if expected_record_id and candidate["record_id"] != expected_record_id:
-            raise ValueError("candidate changed since plan, search again")
+        if expected_record_id:
+            matches = [
+                item for item in candidates if item["record_id"] == expected_record_id
+            ]
+            if len(matches) != 1 and " by " in query.lower():
+                title = query.lower().split(" by ", 1)[0]
+                candidates = _open_search(page, cfg, title)
+                matches = [
+                    item for item in candidates if item["record_id"] == expected_record_id
+                ]
+            if len(matches) != 1:
+                raise ValueError("candidate changed since plan, search again")
+            candidate = matches[0]
+            index = candidate["index"]
+        else:
+            if index < 0 or index >= len(candidates):
+                raise ValueError(f"candidate index out of range: {index}")
+            candidate = candidates[index]
 
         result = page.locator(action.result_selector).nth(index)
         result.locator(action.button_selector).first.click()

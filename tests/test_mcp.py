@@ -180,3 +180,31 @@ def test_account_tool_setup_required(monkeypatch):
         "library": "cerritos",
         "next_step": "Run CLI account setup for cerritos first",
     }
+
+
+def test_place_hold_requires_confirmation():
+    result = mcp_server.place_hold("la-county", "Dune", 2, pickup="Artesia Library")
+
+    assert result["status"] == "confirmation_required"
+    assert result["plan"]["index"] == 2
+
+
+def test_cancel_hold_confirmed_strips_session(monkeypatch):
+    monkeypatch.setattr(
+        mcp_server.actions,
+        "cancel_hold",
+        lambda library, title=None, hold_id=None: {
+            "slug": "la-county-library",
+            "session": "/secret/session.json",
+            "state": "logged_in",
+            "markers": ["Holds"],
+            "cancelled": True,
+            "verified": True,
+        },
+    )
+
+    result = mcp_server.cancel_hold("la-county", hold_id="123", confirm=True)
+
+    assert result["status"] == "ok"
+    assert result["cancelled"] is True
+    assert "session" not in result
