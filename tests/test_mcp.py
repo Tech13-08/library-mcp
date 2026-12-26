@@ -27,6 +27,8 @@ def test_resolve_library(tmp_path, monkeypatch):
 
     assert config.resolve_library("cerritos-library").stem == "cerritos-library"
     assert config.resolve_library("cerritos").stem == "cerritos-library"
+    assert config.resolve_library("lacounty").stem == "la-county-library"
+    assert config.resolve_library("LA County Library").stem == "la-county-library"
     with pytest.raises(ValueError, match="ambiguous library"):
         config.resolve_library("library")
     with pytest.raises(ValueError, match="unknown library"):

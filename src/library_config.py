@@ -80,7 +80,12 @@ def resolve_library(library: str) -> Path:
     by_slug = {path.stem: path for path in sorted(LIBRARY_CONFIGS_DIR.glob("*.yaml"))}
     if requested in by_slug:
         return by_slug[requested]
-    matches = [slug for slug in by_slug if requested and requested in slug]
+    compact = requested.replace("-", "")
+    matches = [
+        slug
+        for slug in by_slug
+        if requested and (requested in slug or compact in slug.replace("-", ""))
+    ]
     if len(matches) == 1:
         return by_slug[matches[0]]
     if len(matches) > 1:

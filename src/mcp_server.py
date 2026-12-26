@@ -71,22 +71,25 @@ def _account_tool(fn, library: str) -> dict:
 
 @mcp.tool()
 def account_status(library: str) -> dict:
-    """Check whether a configured library account is logged in
-    Read-only, uses saved session or local encrypted vault, never returns credentials"""
+    """Check whether user library account is logged in
+    Use when user asks about their library account/login status
+    Library is slug from list_libraries, partial slug ok, read-only"""
     return _account_tool(account.account_status, library)
 
 
 @mcp.tool()
 def list_checkouts(library: str) -> dict:
-    """List current checkouts for a configured library account
-    Read-only, account must already be set up through CLI"""
+    """List books user currently has checked out, with due dates
+    Use when user asks what they borrowed, due dates, or renewals
+    Library is slug from list_libraries, partial slug ok, read-only"""
     return _account_tool(account.list_checkouts, library)
 
 
 @mcp.tool()
 def list_holds(library: str) -> dict:
-    """List current holds for a configured library account
-    Read-only, account must already be set up through CLI"""
+    """List user library holds and pickup status
+    Use when user asks about holds, reservations, or pickup readiness
+    Library is slug from list_libraries, partial slug ok, read-only"""
     return _account_tool(account.list_holds, library)
 
 
