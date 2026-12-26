@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from src import cli, config, service
-from src.setup import UnknownSystem
+from src import cli, config, catalog_service as service
+from src.library_setup import UnknownSystem
 
 VALID_CONFIG = """
 slug: cerritos-library

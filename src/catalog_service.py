@@ -5,7 +5,7 @@ import yaml
 from src.capture import fetch_html, fetch_url
 from src.config import CONFIGS_DIR, load_config, resolve_library, slugify
 from src.prompt import build_repair_prompt, build_snapshot_prompt
-from src.setup import UnknownSystem, save_validated_config, setup_from_template
+from src.library_setup import UnknownSystem, save_validated_config, setup_from_template
 from src.snapshot import snapshot_tree
 from src.tool_runner import run_tool
 from src.validate import coverage, validate_config

@@ -7,7 +7,7 @@ import time
 
 import yaml
 
-from src import account, account_prompt, vault, service
+from src import account_service as account, account_prompt, vault, catalog_service as service
 from src.config import slugify
 
 DRAFTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "drafts"
@@ -148,19 +148,19 @@ def cmd_account(args) -> None:
 
 def cmd_checkouts(args) -> None:
     """List current library checkouts"""
-    snapshot = account.account_snapshot(args.library)
-    if snapshot["state"] != "logged_in":
-        raise SystemExit(f"account state: {snapshot['state']}, run login first")
-    for row in snapshot["checkouts"]:
+    result = account.list_checkouts(args.library)
+    if result["state"] != "logged_in":
+        raise SystemExit(f"account state: {result['state']}, run login first")
+    for row in result["checkouts"]:
         print(row)
 
 
 def cmd_holds(args) -> None:
     """Show current library holds summary"""
-    snapshot = account.account_snapshot(args.library)
-    if snapshot["state"] != "logged_in":
-        raise SystemExit(f"account state: {snapshot['state']}, run login first")
-    print(snapshot["holds"])
+    result = account.list_holds(args.library)
+    if result["state"] != "logged_in":
+        raise SystemExit(f"account state: {result['state']}, run login first")
+    print(result["holds"])
 
 
 def cmd_account_prompt(args) -> None:

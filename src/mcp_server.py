@@ -2,7 +2,7 @@
 
 from mcp.server.mcpserver import MCPServer
 
-from src import service
+from src import catalog_service as service
 
 mcp = MCPServer("library-mcp")
 

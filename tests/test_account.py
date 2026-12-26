@@ -2,7 +2,7 @@
 
 import pytest
 
-from src import account
+from src import account_service as account
 
 
 def test_load_la_county_account_config():

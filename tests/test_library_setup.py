@@ -3,9 +3,9 @@
 import pytest
 import yaml
 
-from src import config, setup
+from src import config, library_setup as setup
 from src.config import slugify
-from src.setup import UnknownSystem, save_validated_config, setup_from_template
+from src.library_setup import UnknownSystem, save_validated_config, setup_from_template
 
 
 def _cfg():

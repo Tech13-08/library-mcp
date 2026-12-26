@@ -2,8 +2,8 @@
 
 import pytest
 
-from src import config, mcp_server, service, setup
-from src.setup import UnknownSystem
+from src import config, mcp_server, catalog_service as service, library_setup as setup
+from src.library_setup import UnknownSystem
 
 VALID_CONFIG = """
 slug: cerritos-library
