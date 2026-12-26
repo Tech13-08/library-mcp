@@ -3,6 +3,7 @@
 import json
 import pathlib
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -10,6 +11,7 @@ import yaml
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
+from src import account_prompt, vault
 from src.capture import SETTLE_MS, USER_AGENT
 from src.config import load_config, resolve_library, slugify
 
@@ -40,7 +42,7 @@ class AccountConfig:
     name: str
     system: str
     account_url: str
-    open_selector: str
+    open_selector: str | None
     username_selector: str
     password_selector: str
     submit_selector: str
@@ -149,11 +151,6 @@ def save_session(context, slug: str, account_url: str) -> pathlib.Path:
     return path
 
 
-def _save_session(context, cfg: AccountConfig) -> pathlib.Path:
-    """Save filtered storage state for one account config"""
-    return save_session(context, cfg.slug, cfg.account_url)
-
-
 def _page_state(page, cfg: AccountConfig) -> dict:
     """Read account state from the current page"""
     try:
@@ -176,7 +173,7 @@ def _open_account_page(context, cfg: AccountConfig):
                 raise
             page.wait_for_timeout(SETTLE_MS)
     page.wait_for_timeout(SETTLE_MS)
-    if _page_state(page, cfg)["state"] == "unknown":
+    if cfg.open_selector and _page_state(page, cfg)["state"] == "unknown":
         opener = page.locator(cfg.open_selector).first
         try:
             if opener.is_visible(timeout=1000):
@@ -185,6 +182,57 @@ def _open_account_page(context, cfg: AccountConfig):
         except Exception:
             pass
     return page
+
+
+def _submit_credentials(page, cfg: AccountConfig, credentials: dict) -> dict:
+    """Fill and submit the login form on an open account page"""
+    page.locator(cfg.username_selector).first.fill(credentials["username"])
+    page.locator(cfg.password_selector).first.fill(credentials["password"])
+    page.locator(cfg.submit_selector).first.click()
+    page.wait_for_timeout(SETTLE_MS)
+    return _page_state(page, cfg)
+
+
+@contextmanager
+def _headless_context(cfg: AccountConfig, use_session: bool = True):
+    """Open a headless browser context for one account"""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            kwargs = {"user_agent": USER_AGENT}
+            path = session_path(cfg.slug)
+            if use_session and path.exists():
+                kwargs["storage_state"] = str(path)
+            yield browser.new_context(**kwargs)
+        finally:
+            browser.close()
+
+
+def _open_logged_in_page(
+    context,
+    cfg: AccountConfig,
+    save_on_login: bool = True,
+    raise_credential_errors: bool = False,
+):
+    """Open account page, using saved session first and vault credentials second"""
+    page = _open_account_page(context, cfg)
+    state = _page_state(page, cfg)
+    if state["state"] != "logged_in":
+        credentials = vault.get_credentials(cfg.slug)
+        if credentials is not None:
+            try:
+                state = _submit_credentials(page, cfg, credentials)
+            except Exception:
+                if raise_credential_errors:
+                    raise
+    if state["state"] == "logged_in" and save_on_login:
+        save_session(context, cfg.slug, cfg.account_url)
+    return page, state
+
+
+def _account_result(cfg: AccountConfig, state: dict, **extra) -> dict:
+    """Build account result dict"""
+    return {"slug": cfg.slug, "session": str(session_path(cfg.slug)), **state, **extra}
 
 
 def login(library: str, wait_for_user, cdp_url: str = DEFAULT_CDP_URL) -> dict:
@@ -207,30 +255,28 @@ def login(library: str, wait_for_user, cdp_url: str = DEFAULT_CDP_URL) -> dict:
             wait_for_user()
             page.wait_for_timeout(SETTLE_MS)
             state = _page_state(page, cfg)
-        path = (
-            _save_session(context, cfg) if state["state"] == "logged_in" else session_path(cfg.slug)
-        )
-        return {"slug": cfg.slug, "session": str(path), **state}
+        if state["state"] == "logged_in":
+            save_session(context, cfg.slug, cfg.account_url)
+        return _account_result(cfg, state)
+
+
+def login_with_credentials(library: str) -> dict:
+    """Log in headlessly with encrypted local credentials and save session"""
+    cfg = load_account_config(library)
+    if vault.get_credentials(cfg.slug) is None:
+        return _account_result(cfg, {"state": "login_required", "markers": []})
+
+    with _headless_context(cfg, use_session=False) as context:
+        _, state = _open_logged_in_page(context, cfg, raise_credential_errors=True)
+        return _account_result(cfg, state)
 
 
 def account_status(library: str) -> dict:
     """Check whether the saved account session is still logged in"""
     cfg = load_account_config(library)
-    path = session_path(cfg.slug)
-    if not path.exists():
-        return {"slug": cfg.slug, "session": str(path), "state": "login_required", "markers": []}
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        try:
-            context = browser.new_context(user_agent=USER_AGENT, storage_state=str(path))
-            page = _open_account_page(context, cfg)
-            state = _page_state(page, cfg)
-            if state["state"] == "logged_in":
-                _save_session(context, cfg)
-            return {"slug": cfg.slug, "session": str(path), **state}
-        finally:
-            browser.close()
+    with _headless_context(cfg) as context:
+        _, state = _open_logged_in_page(context, cfg)
+        return _account_result(cfg, state)
 
 
 def _clean_text(value: str) -> str:
@@ -296,77 +342,46 @@ def _open_tab(page, cfg: AccountConfig, name: str) -> None:
     page.wait_for_timeout(SETTLE_MS)
 
 
-def account_snapshot(library: str, _retry: bool = True) -> dict:
+def _read_checkouts(page, cfg: AccountConfig, snapshots: dict | None = None) -> list[dict]:
+    """Read checkouts from an open logged-in account page"""
+    _open_tab(page, cfg, "checkouts")
+    html = page.content()
+    if snapshots is not None:
+        snapshots["checkouts"] = account_prompt.account_snapshot_tree(html)
+    return parse_checkouts_html(html, cfg)
+
+
+def _read_holds(page, cfg: AccountConfig, snapshots: dict | None = None) -> dict:
+    """Read holds summary from an open logged-in account page"""
+    _open_tab(page, cfg, "holds")
+    if snapshots is not None:
+        snapshots["holds"] = account_prompt.account_snapshot_tree(page.content())
+    holds_text = page.locator(cfg.holds["panel_selector"]).inner_text(timeout=5000)
+    return parse_holds_summary(
+        holds_text,
+        cfg.holds.get("items_label", "Items on Hold"),
+        cfg.holds.get("ready_label", "Ready for Pickup"),
+    )
+
+
+def account_snapshot(library: str) -> dict:
     """Read checkouts and holds summary from the saved account session"""
     cfg = load_account_config(library)
-    path = session_path(cfg.slug)
-    if not path.exists():
-        from src import vault
+    with _headless_context(cfg) as context:
+        page, state = _open_logged_in_page(context, cfg)
+        if state["state"] != "logged_in":
+            return _account_result(cfg, state, checkouts=[], holds=None)
 
-        if _retry and vault.has_credentials(cfg.slug):
-            login_result = login_with_credentials(cfg.slug)
-            if login_result["state"] == "logged_in":
-                return account_snapshot(cfg.slug, _retry=False)
-        return {
-            "slug": cfg.slug,
-            "session": str(path),
-            "state": "login_required",
-            "markers": [],
-            "checkouts": [],
-            "holds": None,
-        }
+        checkouts = []
+        holds = {"items_on_hold": None, "ready_for_pickup": None}
+        for _ in range(3):
+            checkouts = _read_checkouts(page, cfg)
+            holds = _read_holds(page, cfg)
+            if holds["items_on_hold"] is not None:
+                break
+            page.wait_for_timeout(1000)
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        try:
-            context = browser.new_context(user_agent=USER_AGENT, storage_state=str(path))
-            page = _open_account_page(context, cfg)
-            state = _page_state(page, cfg)
-            if state["state"] != "logged_in" and _retry:
-                from src import vault
-
-                credentials = vault.get_credentials(cfg.slug)
-                if credentials is not None:
-                    try:
-                        state = _submit_credentials(page, cfg, credentials)
-                    except Exception:
-                        pass
-            if state["state"] != "logged_in":
-                return {
-                    "slug": cfg.slug,
-                    "session": str(path),
-                    **state,
-                    "checkouts": [],
-                    "holds": None,
-                }
-
-            checkouts = []
-            holds = {"items_on_hold": None, "ready_for_pickup": None}
-            for _ in range(3):
-                _open_tab(page, cfg, "checkouts")
-                checkouts = parse_checkouts_html(page.content(), cfg)
-
-                _open_tab(page, cfg, "holds")
-                holds_text = page.locator(cfg.holds["panel_selector"]).inner_text(timeout=5000)
-                holds = parse_holds_summary(
-                    holds_text,
-                    cfg.holds.get("items_label", "Items on Hold"),
-                    cfg.holds.get("ready_label", "Ready for Pickup"),
-                )
-                if holds["items_on_hold"] is not None:
-                    break
-                page.wait_for_timeout(1000)
-
-            _save_session(context, cfg)
-            return {
-                "slug": cfg.slug,
-                "session": str(path),
-                **state,
-                "checkouts": checkouts,
-                "holds": holds,
-            }
-        finally:
-            browser.close()
+        return _account_result(cfg, state, checkouts=checkouts, holds=holds)
 
 
 def validate_account_config(
@@ -377,95 +392,68 @@ def validate_account_config(
     expected_due: str | None = None,
 ) -> dict:
     """Validate account selectors against the saved session"""
-    from src import account_prompt
-
-    path = session_path(cfg.slug)
     errors: list[str] = []
     snapshots: dict[str, str] = {}
     checkouts: list[dict] = []
     holds = None
 
-    if not path.exists():
-        return {
-            "valid": False,
-            "errors": ["saved session missing, run account-prompt or login first"],
-            "checkouts": [],
-            "holds": None,
-            "snapshots": {},
-        }
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        try:
-            context = browser.new_context(user_agent=USER_AGENT, storage_state=str(path))
-            page = _open_account_page(context, cfg)
-            state = _page_state(page, cfg)
-            snapshots["account_home"] = account_prompt.account_snapshot_tree(page.content())
-            if state["state"] != "logged_in":
-                errors.append(f"account state is {state['state']}, expected logged_in")
-                return {
-                    "valid": False,
-                    "errors": errors,
-                    "checkouts": [],
-                    "holds": None,
-                    "snapshots": snapshots,
-                }
-
-            try:
-                _open_tab(page, cfg, "checkouts")
-                snapshots["checkouts"] = account_prompt.account_snapshot_tree(page.content())
-                checkouts = parse_checkouts_html(page.content(), cfg)
-            except Exception as e:
-                errors.append(f"checkouts extraction failed: {type(e).__name__}: {e}")
-
-            try:
-                _open_tab(page, cfg, "holds")
-                snapshots["holds"] = account_prompt.account_snapshot_tree(page.content())
-                holds_text = page.locator(cfg.holds["panel_selector"]).inner_text(timeout=5000)
-                holds = parse_holds_summary(
-                    holds_text,
-                    cfg.holds.get("items_label", "Items on Hold"),
-                    cfg.holds.get("ready_label", "Ready for Pickup"),
-                )
-            except Exception as e:
-                errors.append(f"holds extraction failed: {type(e).__name__}: {e}")
-
-            for i, row in enumerate(checkouts):
-                if not row.get("title"):
-                    errors.append(f"checkout row {i} missing title")
-                if not row.get("due_date"):
-                    errors.append(f"checkout row {i} missing due_date")
-                elif not re.search(r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}", row["due_date"]):
-                    errors.append(f"checkout row {i} due_date looks invalid: {row['due_date']}")
-            if expected_checkouts is not None and len(checkouts) != expected_checkouts:
-                errors.append(f"expected {expected_checkouts} checkouts, parsed {len(checkouts)}")
-            if holds is not None:
-                if holds["items_on_hold"] is None:
-                    errors.append("holds items_on_hold count not parsed")
-                if holds["ready_for_pickup"] is None:
-                    errors.append("holds ready_for_pickup count not parsed")
-            if expected_holds is not None and (
-                not holds or holds["items_on_hold"] != expected_holds
-            ):
-                errors.append(f"expected {expected_holds} holds, parsed {holds}")
-            if expected_title and not any(
-                expected_title.lower() in (row.get("title") or "").lower() for row in checkouts
-            ):
-                errors.append(f"expected checkout title containing {expected_title!r}")
-            if expected_due and not any(row.get("due_date") == expected_due for row in checkouts):
-                errors.append(f"expected checkout due_date {expected_due!r}")
-
-            if not errors:
-                _save_session(context, cfg)
+    with _headless_context(cfg) as context:
+        page, state = _open_logged_in_page(context, cfg, save_on_login=False)
+        snapshots["account_home"] = account_prompt.account_snapshot_tree(page.content())
+        if state["state"] != "logged_in":
+            errors.append(f"account state is {state['state']}, expected logged_in")
             return {
-                "valid": not errors,
+                "valid": False,
                 "errors": errors,
-                "checkouts": checkouts,
-                "holds": holds,
+                "checkouts": [],
+                "holds": None,
                 "snapshots": snapshots,
             }
-        finally:
-            browser.close()
+
+        try:
+            checkouts = _read_checkouts(page, cfg, snapshots)
+        except Exception as e:
+            errors.append(f"checkouts extraction failed: {type(e).__name__}: {e}")
+
+        try:
+            holds = _read_holds(page, cfg, snapshots)
+        except Exception as e:
+            errors.append(f"holds extraction failed: {type(e).__name__}: {e}")
+
+        for i, row in enumerate(checkouts):
+            if not row.get("title"):
+                errors.append(f"checkout row {i} missing title")
+            if not row.get("due_date"):
+                errors.append(f"checkout row {i} missing due_date")
+            elif not re.search(r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}", row["due_date"]):
+                errors.append(f"checkout row {i} due_date looks invalid: {row['due_date']}")
+        if expected_checkouts is not None and len(checkouts) != expected_checkouts:
+            errors.append(f"expected {expected_checkouts} checkouts, parsed {len(checkouts)}")
+        if holds is not None:
+            if holds["items_on_hold"] is None:
+                errors.append("holds items_on_hold count not parsed")
+            if holds["ready_for_pickup"] is None:
+                errors.append("holds ready_for_pickup count not parsed")
+        if expected_holds is not None and (
+            not holds or holds["items_on_hold"] != expected_holds
+        ):
+            errors.append(f"expected {expected_holds} holds, parsed {holds}")
+        if expected_title and not any(
+            expected_title.lower() in (row.get("title") or "").lower() for row in checkouts
+        ):
+            errors.append(f"expected checkout title containing {expected_title!r}")
+        if expected_due and not any(row.get("due_date") == expected_due for row in checkouts):
+            errors.append(f"expected checkout due_date {expected_due!r}")
+
+        if not errors:
+            save_session(context, cfg.slug, cfg.account_url)
+        return {
+            "valid": not errors,
+            "errors": errors,
+            "checkouts": checkouts,
+            "holds": holds,
+            "snapshots": snapshots,
+        }
 
 
 def save_account_config(
@@ -513,42 +501,3 @@ def save_account_config(
     path = ACCOUNT_CONFIGS_DIR / f"{public.slug}.yaml"
     path.write_text(yaml.safe_dump(raw, sort_keys=False))
     return {"saved": True, "path": str(path), "previous_yaml": previous_yaml, **result}
-
-
-def _submit_credentials(page, cfg: AccountConfig, credentials: dict) -> dict:
-    """Fill and submit the login form on an open account page"""
-    page.locator(cfg.username_selector).first.fill(credentials["username"])
-    page.locator(cfg.password_selector).first.fill(credentials["password"])
-    page.locator(cfg.submit_selector).first.click()
-    page.wait_for_timeout(SETTLE_MS)
-    return _page_state(page, cfg)
-
-
-def login_with_credentials(library: str) -> dict:
-    """Log in headlessly with encrypted local credentials and save session"""
-    from src import vault
-
-    cfg = load_account_config(library)
-    credentials = vault.get_credentials(cfg.slug)
-    if credentials is None:
-        return {
-            "slug": cfg.slug,
-            "session": str(session_path(cfg.slug)),
-            "state": "login_required",
-            "markers": [],
-        }
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        try:
-            context = browser.new_context(user_agent=USER_AGENT)
-            page = _open_account_page(context, cfg)
-            state = _page_state(page, cfg)
-            if state["state"] != "logged_in":
-                state = _submit_credentials(page, cfg, credentials)
-            path = session_path(cfg.slug)
-            if state["state"] == "logged_in":
-                path = _save_session(context, cfg)
-            return {"slug": cfg.slug, "session": str(path), **state}
-        finally:
-            browser.close()
