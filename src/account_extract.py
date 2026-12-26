@@ -4,7 +4,6 @@ import re
 
 from bs4 import BeautifulSoup
 
-from src import account_prompt
 from src.account_config import AccountConfig
 from src.capture import SETTLE_MS
 
@@ -72,20 +71,15 @@ def _open_tab(page, cfg: AccountConfig, name: str) -> None:
     page.wait_for_timeout(SETTLE_MS)
 
 
-def _read_checkouts(page, cfg: AccountConfig, snapshots: dict | None = None) -> list[dict]:
+def _read_checkouts(page, cfg: AccountConfig) -> list[dict]:
     """Read checkouts from an open logged-in account page"""
     _open_tab(page, cfg, "checkouts")
-    html = page.content()
-    if snapshots is not None:
-        snapshots["checkouts"] = account_prompt.account_snapshot_tree(html)
-    return parse_checkouts_html(html, cfg)
+    return parse_checkouts_html(page.content(), cfg)
 
 
-def _read_holds(page, cfg: AccountConfig, snapshots: dict | None = None) -> dict:
+def _read_holds(page, cfg: AccountConfig) -> dict:
     """Read holds summary from an open logged-in account page"""
     _open_tab(page, cfg, "holds")
-    if snapshots is not None:
-        snapshots["holds"] = account_prompt.account_snapshot_tree(page.content())
     holds_text = page.locator(cfg.holds.panel_selector).inner_text(timeout=5000)
     return parse_holds_summary(
         holds_text,

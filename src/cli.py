@@ -163,8 +163,8 @@ def cmd_holds(args) -> None:
     print(result["holds"])
 
 
-def cmd_account_prompt(args) -> None:
-    """Capture redacted account snapshots and write a selector prompt"""
+def cmd_account_snapshot(args) -> None:
+    """Capture redacted account snapshots for manual LLM setup"""
     instructions = {
         "login": "Open the library account login page. Do not enter credentials yet.",
         "account_home": "Log in manually and open the account home page.",
@@ -176,9 +176,10 @@ def cmd_account_prompt(args) -> None:
         print(instructions[stage])
         input("Press Enter when ready... ")
 
-    result = account_setup.capture_account_prompt(args.library, wait_for_stage)
-    print(f"prompt: {result['prompt_path']}")
+    result = account_setup.capture_account_snapshots(args.library, wait_for_stage)
+    print(f"snapshots: {result['snapshot_path']}")
     print(f"draft: {result['draft_path']}")
+    print(f"prompt: {result['prompt_doc']}")
 
 
 def cmd_account_save(args) -> None:
@@ -195,7 +196,7 @@ def cmd_account_save(args) -> None:
         print("account config invalid:")
         for error in result["errors"]:
             print(f"- {error}")
-        print(f"repair prompt: {result['repair_path']}")
+        print("paste these errors, the draft YAML, and snapshots into your LLM to repair")
         raise SystemExit(1)
     print(f"saved {result['path']}")
     print(f"checkouts: {result['checkouts']}")
@@ -281,9 +282,9 @@ def main() -> None:
     p.add_argument("library")
     p.set_defaults(func=cmd_holds)
 
-    p = sub.add_parser("account-prompt")
+    p = sub.add_parser("account-snapshot")
     p.add_argument("library")
-    p.set_defaults(func=cmd_account_prompt)
+    p.set_defaults(func=cmd_account_snapshot)
 
     p = sub.add_parser("account-save")
     p.add_argument("library")

@@ -31,50 +31,6 @@ KEEP_TEXT = [
     "username",
 ]
 
-ACCOUNT_SCHEMA_RULES = """Return only YAML. No markdown fences. No explanation.
-
-Use exactly this shape:
-account_url: https://...
-login:
-  open_selector: "..."
-  username_selector: "..."
-  password_selector: "..."
-  submit_selector: "..."
-logged_in_texts:
-  - Personal Information
-  - Checkouts
-  - Holds
-  - Log Out
-tabs:
-  checkouts: "..."
-  holds: "..."
-checkouts:
-  table_selector: "..."
-  row_selector: "..."
-  fields:
-    title: {selector: "..."}
-    author: {selector: "..."}
-    call_number: {selector: "..."}
-    renew_count: {selector: "..."}
-    due_date: {selector: "..."}
-holds:
-  panel_selector: "..."
-  items_label: "Items on Hold"
-  ready_label: "Ready for Pickup"
-
-Rules:
-- Use only ids/classes/tags that appear in the snapshots. Do not invent classes.
-- Field selectors are relative to one checkout row.
-- row_selector must match one checkout item, not the header and not the whole table.
-- title and due_date are required. author, call_number, and renew_count may be omitted only if the snapshot has no such field.
-- login.open_selector opens the login form or account page. Use null if account_url already shows the login form.
-- tabs.checkouts and tabs.holds must be clickable selectors for those account sections.
-- holds.panel_selector must contain the holds counts or holds list after opening the holds tab.
-- logged_in_texts must be visible generic account labels from the snapshots, not copied examples.
-- If a required selector cannot be determined from the snapshots, return: CANNOT
-"""
-
-
 def _clean(value: str) -> str:
     """Collapse whitespace"""
     return " ".join(value.split())
@@ -139,7 +95,7 @@ def _hidden(el) -> bool:
     )
 
 
-def account_snapshot_tree(html: str, max_lines: int = 220) -> str:
+def snapshot_tree(html: str, max_lines: int = 220) -> str:
     """Render a redacted account DOM snapshot for selector prompting"""
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "svg", "iframe", "noscript", "head"]):
@@ -190,39 +146,3 @@ def account_snapshot_tree(html: str, max_lines: int = 220) -> str:
     return "\n".join(lines[:max_lines])
 
 
-def build_account_prompt(
-    library_name: str, slug: str, system: str, snapshots: dict[str, str]
-) -> str:
-    """Build the unknown-account-system selector prompt"""
-    sections = [
-        f"Library: {library_name}",
-        f"Slug: {slug}",
-        f"Catalog system: {system}",
-        "",
-        ACCOUNT_SCHEMA_RULES,
-    ]
-    for stage, snapshot in snapshots.items():
-        sections.extend(["", f"## Snapshot: {stage}", "```", snapshot, "```"])
-    return "\n".join(sections) + "\n"
-
-
-def build_account_repair_prompt(
-    previous_yaml: str, errors: list[str], snapshots: dict[str, str]
-) -> str:
-    """Build a repair prompt after account config validation fails"""
-    sections = [
-        "The previous account YAML failed validation. Return only corrected YAML.",
-        "",
-        "Validation errors:",
-        *[f"- {error}" for error in errors],
-        "",
-        "Previous YAML:",
-        "```yaml",
-        previous_yaml.strip(),
-        "```",
-        "",
-        ACCOUNT_SCHEMA_RULES,
-    ]
-    for stage, snapshot in snapshots.items():
-        sections.extend(["", f"## Snapshot: {stage}", "```", snapshot, "```"])
-    return "\n".join(sections) + "\n"

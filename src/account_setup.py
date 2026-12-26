@@ -4,16 +4,17 @@ import pathlib
 
 from playwright.sync_api import sync_playwright
 
-from src import account_prompt
+from src import account_snapshot
 from src.account_browser import DEFAULT_CDP_URL, save_session
 from src.account_validation import save_account_config
 from src.config import load_config, resolve_library
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DRAFTS_DIR = ROOT / "drafts"
+PROMPT_DOC = ROOT / "docs" / "account-setup-prompt.md"
 
 
-def capture_account_prompt(
+def capture_account_snapshots(
     library: str,
     wait_for_stage,
     cdp_url: str = DEFAULT_CDP_URL,
@@ -35,24 +36,26 @@ def capture_account_prompt(
         snapshots = {}
         for stage in ("login", "account_home", "checkouts", "holds"):
             wait_for_stage(stage)
-            snapshots[stage] = account_prompt.account_snapshot_tree(page.content())
+            snapshots[stage] = account_snapshot.snapshot_tree(page.content())
             if stage == "account_home":
                 save_session(context, public.slug, page.url)
 
     DRAFTS_DIR.mkdir(exist_ok=True)
-    prompt_path = DRAFTS_DIR / f"{public.slug}-account-prompt.md"
+    snapshot_path = DRAFTS_DIR / f"{public.slug}-account-snapshots.md"
     draft_path = DRAFTS_DIR / f"{public.slug}-account.yaml"
-    prompt_path.write_text(
-        account_prompt.build_account_prompt(
-            public.name,
-            public.slug,
-            public.system or "unknown",
-            snapshots,
+    snapshot_path.write_text(
+        "\n\n".join(
+            f"## {stage}\n\n```text\n{snapshot}\n```" for stage, snapshot in snapshots.items()
         )
+        + "\n"
     )
     if not draft_path.exists():
         draft_path.write_text("# paste model YAML here\n")
-    return {"prompt_path": str(prompt_path), "draft_path": str(draft_path)}
+    return {
+        "snapshot_path": str(snapshot_path),
+        "draft_path": str(draft_path),
+        "prompt_doc": str(PROMPT_DOC),
+    }
 
 
 def save_account_draft(
@@ -63,9 +66,8 @@ def save_account_draft(
     expected_title: str | None = None,
     expected_due: str | None = None,
 ) -> dict:
-    """Validate account draft and write repair prompt on failure"""
-    public = load_config(str(resolve_library(library)))
-    result = save_account_config(
+    """Validate account draft and save it only if it works live"""
+    return save_account_config(
         library,
         draft_path,
         expected_checkouts=expected_checkouts,
@@ -73,16 +75,3 @@ def save_account_draft(
         expected_title=expected_title,
         expected_due=expected_due,
     )
-    if result["saved"]:
-        return result
-
-    DRAFTS_DIR.mkdir(exist_ok=True)
-    repair_path = DRAFTS_DIR / f"{public.slug}-account-repair.md"
-    repair_path.write_text(
-        account_prompt.build_account_repair_prompt(
-            result["previous_yaml"],
-            result["errors"],
-            result["snapshots"],
-        )
-    )
-    return {**result, "repair_path": str(repair_path)}

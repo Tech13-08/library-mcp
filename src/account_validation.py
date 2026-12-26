@@ -5,7 +5,6 @@ import re
 
 import yaml
 
-from src import account_prompt
 from src.account_browser import _headless_context, _open_logged_in_page, save_session
 from src.account_config import ACCOUNT_CONFIGS_DIR, AccountConfig, account_config_from_raw
 from src.account_extract import _read_checkouts, _read_holds
@@ -21,13 +20,11 @@ def validate_account_config(
 ) -> dict:
     """Validate account selectors against the saved session"""
     errors: list[str] = []
-    snapshots: dict[str, str] = {}
     checkouts: list[dict] = []
     holds = None
 
     with _headless_context(cfg) as context:
         page, state = _open_logged_in_page(context, cfg, save_on_login=False)
-        snapshots["account_home"] = account_prompt.account_snapshot_tree(page.content())
         if state["state"] != "logged_in":
             errors.append(f"account state is {state['state']}, expected logged_in")
             return {
@@ -35,16 +32,15 @@ def validate_account_config(
                 "errors": errors,
                 "checkouts": [],
                 "holds": None,
-                "snapshots": snapshots,
             }
 
         try:
-            checkouts = _read_checkouts(page, cfg, snapshots)
+            checkouts = _read_checkouts(page, cfg)
         except Exception as e:
             errors.append(f"checkouts extraction failed: {type(e).__name__}: {e}")
 
         try:
-            holds = _read_holds(page, cfg, snapshots)
+            holds = _read_holds(page, cfg)
         except Exception as e:
             errors.append(f"holds extraction failed: {type(e).__name__}: {e}")
 
@@ -80,7 +76,6 @@ def validate_account_config(
             "errors": errors,
             "checkouts": checkouts,
             "holds": holds,
-            "snapshots": snapshots,
         }
 
 
@@ -102,7 +97,6 @@ def save_account_config(
             "saved": False,
             "errors": ["draft YAML must be a mapping"],
             "previous_yaml": previous_yaml,
-            "snapshots": {},
         }
 
     try:
@@ -112,7 +106,6 @@ def save_account_config(
             "saved": False,
             "errors": [f"schema error: {e}"],
             "previous_yaml": previous_yaml,
-            "snapshots": {},
         }
 
     result = validate_account_config(
