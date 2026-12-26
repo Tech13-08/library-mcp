@@ -5,8 +5,10 @@ format:
 test:
 	uv run pytest -q
 
+SYSTEM_TEST_ARGS ?=
+
 system-test:
-	uv run python scripts/system_test.py
+	uv run python -u scripts/system_test.py $(SYSTEM_TEST_ARGS)
 
 CLI := uv run python -m src.cli
 

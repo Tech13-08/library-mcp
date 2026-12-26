@@ -221,6 +221,11 @@ def _account_result(cfg: AccountConfig, state: dict, **extra) -> dict:
 def login(library: str, wait_for_user, cdp_url: str = DEFAULT_CDP_URL) -> dict:
     """Attach to a real browser over CDP, wait for manual login, save session"""
     cfg = load_account_config(library)
+    if not ensure_cdp_browser(cfg.slug, cfg.account_url, cdp_url):
+        raise ValueError(
+            f"could not launch or connect to browser at {cdp_url}, "
+            "launch Chrome or Edge with --remote-debugging-port=9222 first"
+        )
 
     with sync_playwright() as p:
         try:

@@ -8,7 +8,8 @@ import yaml
 from src.library_config import FieldConfig, load_config, resolve_library
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-ACCOUNT_LIBRARY_CONFIGS_DIR = ROOT / "account_configs"
+ACCOUNT_CONFIGS_DIR = ROOT / "account_configs"
+ACCOUNT_TEMPLATES_DIR = ROOT / "account_templates"
 
 
 @dataclass
@@ -352,7 +353,7 @@ def _actions_from_raw(raw) -> ActionsConfig | None:
 def load_account_config(library: str) -> AccountConfig:
     """Load account config linked to a public library config by slug"""
     public = load_config(str(resolve_library(library)))
-    path = ACCOUNT_LIBRARY_CONFIGS_DIR / f"{public.slug}.yaml"
+    path = ACCOUNT_CONFIGS_DIR / f"{public.slug}.yaml"
     if not path.exists():
         raise ValueError(f"account not configured for {public.slug}")
 

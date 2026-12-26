@@ -1,6 +1,7 @@
 """Interactive end-to-end system test through the real CLI"""
 
 import argparse
+import datetime
 import re
 import shlex
 import shutil
@@ -18,6 +19,11 @@ KNOWN_SLUG = "glendale-public-library"
 UNKNOWN_SLUG = "cerritos-library"
 UNKNOWN_TEMPLATE = "innovative"
 QUERY = "Steelheart"
+ACCOUNT_SLUG = "la-county"
+ACCOUNT_LIBRARY_SLUG = "la-county-library"
+ACCOUNT_QUERY = "The Left Hand of Darkness"
+ACCOUNT_PICKUP = "Artesia Library"
+ACCOUNT_ALT_PICKUP = "Norwalk Library"
 AVAILABILITY_RE = re.compile(
     r"available|check shelf|on shelf|checked out|due|copies|unlimited",
     re.IGNORECASE,
@@ -53,11 +59,13 @@ class MovedFile:
 
 
 class SystemTest:
-    """Remove two libraries, rebuild them through CLI, verify search"""
+    """Remove two libraries, rebuild them through CLI, verify search and account"""
 
-    def __init__(self, attempts, assume_yes):
+    def __init__(self, attempts, assume_yes, only=None):
         self.attempts = attempts
         self.assume_yes = assume_yes
+        self.only = only
+        self.selected = set()
         self.temp_dir = None
         self.moved = []
         self.moved_config_slugs = set()
@@ -65,6 +73,38 @@ class SystemTest:
         self.names = {}
         self.urls = {}
         self.start = time.time()
+        self.test_hold_id = None
+        self.test_hold_title = None
+
+    def choose_tests(self):
+        """Choose numbered system tests interactively or from --only"""
+        if self.only == "all":
+            self.selected = {1, 2, 3, 4, 5}
+            return
+        if self.only == "public":
+            self.selected = {1, 2, 3}
+            return
+        if self.only == "account":
+            self.selected = {4, 5}
+            return
+        print("System tests:")
+        print("  1. Known-system library rebuild from template")
+        print("  2. Unknown-system library rebuild through LLM prompt + repair")
+        print("  3. Public CLI search + list verification")
+        print("  4. Account login paths + checkouts/holds")
+        print("  5. Account hold cycle: place/edit/suspend/unsuspend/cancel")
+        answer = input("Type all, or selected numbers like 1,3 or 2 4: ").strip().lower()
+        if answer == "all":
+            self.selected = {1, 2, 3, 4, 5}
+            return
+        parts = answer.replace(",", " ").split()
+        try:
+            selected = {int(part) for part in parts}
+        except ValueError:
+            raise SystemTestFailure("preflight", f"invalid test selection: {answer!r}")
+        if not selected or not selected.issubset({1, 2, 3, 4, 5}):
+            raise SystemTestFailure("preflight", f"invalid test selection: {answer!r}")
+        self.selected = selected
 
     @property
     def known_config(self):
@@ -79,6 +119,18 @@ class SystemTest:
         return ROOT / "library_templates" / f"{UNKNOWN_TEMPLATE}.yaml"
 
     @property
+    def account_config(self):
+        return ROOT / "account_configs" / f"{ACCOUNT_LIBRARY_SLUG}.yaml"
+
+    @property
+    def account_template(self):
+        return ROOT / "account_templates" / "sirsidynix.yaml"
+
+    @property
+    def account_session(self):
+        return ROOT / ".library-mcp" / "sessions" / f"{ACCOUNT_LIBRARY_SLUG}.json"
+
+    @property
     def draft_artifacts(self):
         return [
             ROOT / "drafts" / f"{UNKNOWN_SLUG}.prompt.txt",
@@ -88,31 +140,42 @@ class SystemTest:
 
     def preflight(self):
         """Check required files and read names and search URLs"""
-        required = [
-            ROOT / "src" / "cli.py",
-            self.known_config,
-            self.unknown_config,
-            self.unknown_template,
-        ]
+        required = [ROOT / "src" / "cli.py"]
+        if self.selected & {1, 3}:
+            required.append(self.known_config)
+        if self.selected & {2, 3}:
+            required += [self.unknown_config, self.unknown_template]
+        if self.selected & {4, 5}:
+            required += [self.account_config, self.account_template]
         missing = [str(path) for path in required if not path.exists()]
         if missing:
             raise SystemTestFailure("preflight", f"missing required files: {missing}")
-        for slug, path in [
-            (KNOWN_SLUG, self.known_config),
-            (UNKNOWN_SLUG, self.unknown_config),
-        ]:
+        public_configs = []
+        if self.selected & {1, 3}:
+            public_configs.append((KNOWN_SLUG, self.known_config))
+        if self.selected & {2, 3}:
+            public_configs.append((UNKNOWN_SLUG, self.unknown_config))
+        for slug, path in public_configs:
             raw = yaml.safe_load(path.read_text())
             self.names[slug] = raw["name"]
             url_template = raw["tools"]["search_catalog"]["url_template"]
             self.urls[slug] = url_template.replace("{query}", QUERY)
         print("System test plan:")
-        print(f"  known system: remove {KNOWN_SLUG} config, rebuild from template")
-        print(
-            f"  unknown system: remove {UNKNOWN_SLUG} config and "
-            f"{UNKNOWN_TEMPLATE} template, rebuild through LLM prompt "
-            "with forced first-draft repair"
-        )
-        print("  verify: CLI search both libraries, CLI list both libraries")
+        if 1 in self.selected:
+            print(f"  1 known system: remove {KNOWN_SLUG} config, rebuild from template")
+        if 2 in self.selected:
+            print(
+                f"  2 unknown system: remove {UNKNOWN_SLUG} config and "
+                f"{UNKNOWN_TEMPLATE} template, rebuild through LLM prompt "
+                "with forced first-draft repair"
+            )
+        if 3 in self.selected:
+            print("  3 verify: CLI search both libraries, CLI list both libraries")
+        if 4 in self.selected:
+            print("  4 account: backup session, auto-open browser login, vault auto-login,")
+            print("             checkouts, holds")
+        if 5 in self.selected:
+            print("  5 account hold cycle: place/edit/suspend/unsuspend/cancel test hold")
         print("  success: keep regenerated configs, restore template, delete backup")
         print("  failure: remove generated files, restore originals, delete backup")
         if not self.assume_yes:
@@ -133,28 +196,38 @@ class SystemTest:
         """Move test configs, template, and old draft files into temp folder"""
         self.temp_dir = Path(tempfile.mkdtemp(prefix="library-mcp-system-test-"))
         print(f"\nBackup folder: {self.temp_dir}")
-        self.move_to_backup(self.known_config, "config")
-        self.moved_config_slugs.add(KNOWN_SLUG)
-        self.move_to_backup(self.unknown_config, "config")
-        self.moved_config_slugs.add(UNKNOWN_SLUG)
-        self.move_to_backup(self.unknown_template, "template")
-        for path in self.draft_artifacts:
-            self.move_to_backup(path, "draft")
+        if 1 in self.selected:
+            self.move_to_backup(self.known_config, "config")
+            self.moved_config_slugs.add(KNOWN_SLUG)
+        if 2 in self.selected:
+            self.move_to_backup(self.unknown_config, "config")
+            self.moved_config_slugs.add(UNKNOWN_SLUG)
+            self.move_to_backup(self.unknown_template, "template")
+            for path in self.draft_artifacts:
+                self.move_to_backup(path, "draft")
+        if self.selected & {4, 5}:
+            self.move_to_backup(self.account_session, "session")
         self.draft_backup_done = True
         for moved in self.moved:
             print(f"  moved {moved.source.relative_to(ROOT)}")
 
-    def run_cli(self, step, *args, check=True):
+    def run_cli(self, step, *args, check=True, input_text=None, interactive=False):
         """Run one CLI command and print its output"""
-        command = [sys.executable, "-m", "src.cli", *args]
+        command = [sys.executable, "-u", "-m", "src.cli", *args]
         display = shlex.join(["uv", "run", "python", "-m", "src.cli", *args])
         print(f"\n[{step}] $ {display}")
-        result = subprocess.run(
-            command,
-            cwd=ROOT,
-            text=True,
-            capture_output=True,
-        )
+        if interactive:
+            result = subprocess.run(command, cwd=ROOT, text=True)
+            result.stdout = ""
+            result.stderr = ""
+        else:
+            result = subprocess.run(
+                command,
+                cwd=ROOT,
+                text=True,
+                capture_output=True,
+                input=input_text,
+            )
         if result.stdout.strip():
             print(result.stdout.rstrip())
         if result.stderr.strip():
@@ -296,6 +369,174 @@ class SystemTest:
         self.assert_contains("list libraries", result.stdout, KNOWN_SLUG)
         self.assert_contains("list libraries", result.stdout, UNKNOWN_SLUG)
 
+
+    def test_account_system(self):
+        """Verify account login paths and full hold lifecycle"""
+        sys.path.insert(0, str(ROOT))
+        from src.account_config import render_account_template
+
+        account_raw = yaml.safe_load(self.account_config.read_text())
+        rendered = render_account_template(
+            "sirsidynix",
+            account_raw["account_url"],
+            account_raw["actions"]["place_hold"]["search_url_template"],
+        )
+        if rendered != account_raw:
+            raise SystemTestFailure(
+                "account template",
+                "SirsiDynix account template does not render to LA County account config",
+            )
+        print("\n[account template] SirsiDynix template renders to LA County config")
+
+        result = self.run_cli("account credentials", "credentials", "list")
+        self.assert_contains("account credentials", result.stdout, ACCOUNT_LIBRARY_SLUG)
+
+        print(
+            "\nClose the Edge window/profile used for library-mcp account login if it is open."
+        )
+        answer = input("Press Enter to start auto-open login test, or type q to abort: ")
+        if answer.strip().lower() == "q":
+            raise SystemTestFailure("account auto-open login", "user aborted login test")
+        self.account_session.unlink(missing_ok=True)
+        self.run_cli("account auto-open login", "login", ACCOUNT_SLUG, interactive=True)
+        result = self.run_cli("account status after manual login", "account", ACCOUNT_SLUG)
+        self.assert_contains("account status after manual login", result.stdout, "logged_in")
+
+        self.account_session.unlink(missing_ok=True)
+        result = self.run_cli("account vault auto-login", "account", ACCOUNT_SLUG)
+        self.assert_contains("account vault auto-login", result.stdout, "logged_in")
+
+        result = self.run_cli("account checkouts", "checkouts", ACCOUNT_SLUG)
+        if "due_date" not in result.stdout and result.stdout.strip() != "[]":
+            raise SystemTestFailure(
+                "account checkouts",
+                "checkouts output had no due_date and was not an empty list",
+            )
+
+        result = self.run_cli("account holds", "holds", ACCOUNT_SLUG)
+        self.assert_contains("account holds", result.stdout, "items_on_hold")
+
+    def test_account_hold_cycle(self):
+        """Place, edit, suspend, unsuspend, and cancel one test hold"""
+        result = self.run_cli("account holds before test hold", "holds", ACCOUNT_SLUG)
+        self.assert_contains("account holds before test hold", result.stdout, "items_on_hold")
+        before_hold_ids = set(re.findall(r"'hold_id': '([^']+)'", result.stdout))
+        query = input(f"Test hold query, press Enter for [{ACCOUNT_QUERY}]: ").strip() or ACCOUNT_QUERY
+        result = self.run_cli("account place-hold candidates", "place-hold", ACCOUNT_SLUG, query)
+        index = input("Candidate index to place test hold on: ").strip()
+        if not index.isdigit():
+            raise SystemTestFailure("account place-hold", "candidate index must be a number")
+        result = self.run_cli(
+            "account place-hold",
+            "place-hold",
+            ACCOUNT_SLUG,
+            query,
+            "--index",
+            index,
+            "--pickup",
+            ACCOUNT_PICKUP,
+            input_text="y\n",
+        )
+        result = self.run_cli("account holds after place test hold", "holds", ACCOUNT_SLUG)
+        after_hold_ids = set(re.findall(r"'hold_id': '([^']+)'", result.stdout))
+        new_hold_ids = after_hold_ids - before_hold_ids
+        if len(new_hold_ids) != 1:
+            raise SystemTestFailure(
+                "account place-hold",
+                f"expected one new test hold, found {sorted(new_hold_ids)}",
+            )
+        self.test_hold_id = new_hold_ids.pop()
+        row_match = re.search(
+            r"\{[^}]*'hold_id': '" + re.escape(self.test_hold_id) + r"'[^}]*\}",
+            result.stdout,
+        )
+        title_match = re.search(r"'title': '([^']+)'", row_match.group(0)) if row_match else None
+        self.test_hold_title = title_match.group(1) if title_match else query
+        print(f"\n[account test hold] {self.test_hold_title} hold_id={self.test_hold_id}")
+
+        alt_pickup = (
+            input(f"Alternate pickup branch, press Enter for [{ACCOUNT_ALT_PICKUP}]: ").strip()
+            or ACCOUNT_ALT_PICKUP
+        )
+        self.run_cli(
+            "account edit-pickup alternate",
+            "edit-pickup",
+            ACCOUNT_SLUG,
+            alt_pickup,
+            "--hold-id",
+            self.test_hold_id,
+            input_text="y\n",
+        )
+        result = self.run_cli("account holds after edit alternate", "holds", ACCOUNT_SLUG)
+        self.assert_contains("account holds after edit alternate", result.stdout, alt_pickup)
+
+        self.run_cli(
+            "account edit-pickup back",
+            "edit-pickup",
+            ACCOUNT_SLUG,
+            ACCOUNT_PICKUP,
+            "--hold-id",
+            self.test_hold_id,
+            input_text="y\n",
+        )
+
+        start = datetime.date.today()
+        end = datetime.date.today() + datetime.timedelta(days=7)
+        self.run_cli(
+            "account suspend-hold",
+            "suspend-hold",
+            ACCOUNT_SLUG,
+            "--hold-id",
+            self.test_hold_id,
+            "--start",
+            start.isoformat(),
+            "--end",
+            end.isoformat(),
+            input_text="y\n",
+        )
+        result = self.run_cli("account holds after suspend", "holds", ACCOUNT_SLUG)
+        if "suspend" not in result.stdout.lower():
+            raise SystemTestFailure(
+                "account suspend-hold",
+                "holds output did not show suspended status",
+            )
+
+        self.run_cli(
+            "account unsuspend-hold",
+            "unsuspend-hold",
+            ACCOUNT_SLUG,
+            "--hold-id",
+            self.test_hold_id,
+            input_text="y\n",
+        )
+        result = self.run_cli("account holds after unsuspend", "holds", ACCOUNT_SLUG)
+        row_match = re.search(
+            r"\{[^}]*'hold_id': '" + re.escape(self.test_hold_id) + r"'[^}]*\}",
+            result.stdout,
+        )
+        if row_match and "suspend" in row_match.group(0).lower():
+            raise SystemTestFailure(
+                "account unsuspend-hold",
+                "test hold still shows suspended status",
+            )
+
+        self.run_cli(
+            "account cancel-hold",
+            "cancel-hold",
+            ACCOUNT_SLUG,
+            "--hold-id",
+            self.test_hold_id,
+            input_text="y\n",
+        )
+        result = self.run_cli("account holds after cancel", "holds", ACCOUNT_SLUG)
+        if self.test_hold_id in result.stdout:
+            raise SystemTestFailure(
+                "account cancel-hold",
+                "test hold still present after cancel",
+            )
+        self.test_hold_id = None
+        self.test_hold_title = None
+
     def restore_moved(self, kinds):
         """Restore moved files of selected kinds from temp backup"""
         remaining = []
@@ -327,6 +568,19 @@ class SystemTest:
 
     def cleanup_failure(self):
         """Remove generated files and restore every original file"""
+        if self.test_hold_id:
+            try:
+                self.run_cli(
+                    "account cleanup cancel test hold",
+                    "cancel-hold",
+                    ACCOUNT_SLUG,
+                    "--hold-id",
+                    self.test_hold_id,
+                    input_text="y\n",
+                    check=False,
+                )
+            except Exception as e:
+                print(f"Test hold cleanup failed: {e}", file=sys.stderr)
         if self.temp_dir is None:
             return
         for slug in self.moved_config_slugs:
@@ -334,27 +588,41 @@ class SystemTest:
         if self.draft_backup_done:
             for path in self.draft_artifacts:
                 path.unlink(missing_ok=True)
-        self.restore_moved({"config", "template", "draft"})
+        self.restore_moved({"config", "template", "draft", "session"})
         self.delete_temp()
 
     def run(self):
         """Run full interactive system test"""
+        self.choose_tests()
         self.preflight()
         self.backup_originals()
-        self.test_known_system()
-        self.test_unknown_system()
-        self.test_search_and_list()
+        if 1 in self.selected:
+            self.test_known_system()
+        if 2 in self.selected:
+            self.test_unknown_system()
+        if 3 in self.selected:
+            self.test_search_and_list()
+        if 4 in self.selected:
+            self.test_account_system()
+        if 5 in self.selected:
+            self.test_account_hold_cycle()
 
 
 def main():
     parser = argparse.ArgumentParser(description="Interactive library-mcp system test")
     parser.add_argument("--attempts", type=int, default=3)
     parser.add_argument("--yes", action="store_true")
+    parser.add_argument(
+        "--only",
+        choices=["all", "public", "account"],
+        default=None,
+        help="skip menu and run all, public, or account tests",
+    )
     args = parser.parse_args()
     if args.attempts < 2:
         parser.error("--attempts must be at least 2 for forced repair")
 
-    test = SystemTest(attempts=args.attempts, assume_yes=args.yes)
+    test = SystemTest(attempts=args.attempts, assume_yes=args.yes, only=args.only)
     try:
         test.run()
         test.cleanup_success()
@@ -391,10 +659,17 @@ def main():
 
     elapsed = time.time() - test.start
     print(f"\nSUCCESS in {elapsed:.1f}s")
-    print(f"Known-system library rebuilt: {KNOWN_SLUG}")
-    print(f"Unknown-system library rebuilt through LLM: {UNKNOWN_SLUG}")
-    print("Forced repair prompt verified")
-    print("CLI search and list verified for both")
+    if 1 in test.selected:
+        print(f"Known-system library rebuilt: {KNOWN_SLUG}")
+    if 2 in test.selected:
+        print(f"Unknown-system library rebuilt through LLM: {UNKNOWN_SLUG}")
+        print("Forced repair prompt verified")
+    if 3 in test.selected:
+        print("CLI search and list verified for both")
+    if 4 in test.selected:
+        print("Account login paths and reads verified")
+    if 5 in test.selected:
+        print("Account hold cycle verified")
     return 0
 
 

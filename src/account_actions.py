@@ -119,6 +119,20 @@ def place_hold(
         )
 
 
+def _read_holds_until(page, cfg, hold_id, predicate):
+    """Read holds until one row matches predicate or attempts run out"""
+    after = _read_holds(page, cfg)
+    for _ in range(3):
+        row = _matching_hold(after.get("rows", []), hold_id=hold_id)
+        if predicate(row):
+            return after, row
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_timeout(SETTLE_MS)
+        after = _read_holds(page, cfg)
+    row = _matching_hold(after.get("rows", []), hold_id=hold_id)
+    return after, row
+
+
 def _matching_hold(rows, index=None, title=None, hold_id=None) -> dict:
     """Return one matching hold row or raise"""
     matches = []
@@ -210,8 +224,9 @@ def edit_hold_pickup(
         )
         page.locator(cfg.holds.edit_pickup_confirm_selector).first.click()
         page.wait_for_timeout(SETTLE_MS)
-        after = _read_holds(page, cfg)
-        after_row = _matching_hold(after.get("rows", []), hold_id=row.get("hold_id"))
+        after, after_row = _read_holds_until(
+            page, cfg, row.get("hold_id"), lambda r: r.get("pickup") == selected_pickup
+        )
         verified = after_row.get("pickup") == selected_pickup
         return _account_result(
             cfg,
@@ -271,8 +286,12 @@ def suspend_hold(
         page.locator(cfg.holds.suspend_end_year_selector).fill(str(end.year))
         page.locator(cfg.holds.suspend_confirm_selector).click()
         page.wait_for_timeout(SETTLE_MS)
-        after = _read_holds(page, cfg)
-        after_row = _matching_hold(after.get("rows", []), hold_id=row.get("hold_id"))
+        after, after_row = _read_holds_until(
+            page,
+            cfg,
+            row.get("hold_id"),
+            lambda r: "suspend" in (r.get("status") or "").lower(),
+        )
         verified = "suspend" in (after_row.get("status") or "").lower()
         return _account_result(
             cfg,
@@ -313,8 +332,12 @@ def unsuspend_hold(
             if confirm.count() and confirm.first.is_visible():
                 confirm.first.click()
                 page.wait_for_timeout(SETTLE_MS)
-        after = _read_holds(page, cfg)
-        after_row = _matching_hold(after.get("rows", []), hold_id=row.get("hold_id"))
+        after, after_row = _read_holds_until(
+            page,
+            cfg,
+            row.get("hold_id"),
+            lambda r: "suspend" not in (r.get("status") or "").lower(),
+        )
         verified = "suspend" not in (after_row.get("status") or "").lower()
         return _account_result(
             cfg,
