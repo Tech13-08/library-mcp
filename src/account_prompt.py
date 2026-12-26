@@ -70,6 +70,7 @@ Rules:
 - login.open_selector opens the login form or account page. Use null if account_url already shows the login form.
 - tabs.checkouts and tabs.holds must be clickable selectors for those account sections.
 - holds.panel_selector must contain the holds counts or holds list after opening the holds tab.
+- logged_in_texts must be visible generic account labels from the snapshots, not copied examples.
 - If a required selector cannot be determined from the snapshots, return: CANNOT
 """
 
@@ -84,9 +85,26 @@ def _keep_text(value: str) -> str | None:
     text = _clean(value)
     if not text:
         return None
-    lowered = text.lower()
-    if len(text) <= 50 and any(phrase in lowered for phrase in KEEP_TEXT):
-        return text
+    if len(text) > 50:
+        return "[text]"
+
+    base = re.sub(r":\s*\d+$", "", text).strip()
+    base = re.sub(r"\(\d+\)$", "", base).strip(" :")
+    lowered = base.lower()
+    if re.search(r"\d", base):
+        return "[text]"
+    if lowered in KEEP_TEXT:
+        return base
+
+    parts = [part.strip() for part in re.split(r"\s*(?:/|\||-)\s*", lowered) if part.strip()]
+    if parts and all(part in KEEP_TEXT for part in parts):
+        return base
+
+    generic_words = {word for phrase in KEEP_TEXT for word in phrase.split()}
+    generic_words.update({"date", "enter", "my", "number", "search", "submit"})
+    words = re.findall(r"[a-z]+", lowered)
+    if words and all(word in generic_words for word in words):
+        return base
     return "[text]"
 
 
@@ -112,7 +130,13 @@ def _hidden(el) -> bool:
     """Check obvious hidden markers"""
     classes = set(el.get("class", []))
     style = (el.get("style") or "").replace(" ", "").lower()
-    return "hidden" in classes or "display:none" in style or el.has_attr("hidden")
+    return (
+        "hidden" in classes
+        or "display:none" in style
+        or el.has_attr("hidden")
+        or el.get("aria-hidden") == "true"
+        or el.get("type") == "hidden"
+    )
 
 
 def account_snapshot_tree(html: str, max_lines: int = 220) -> str:
@@ -124,7 +148,17 @@ def account_snapshot_tree(html: str, max_lines: int = 220) -> str:
     lines: list[str] = []
 
     def signature(el) -> tuple:
-        return (el.name, tuple(sorted(el.get("class", []))))
+        direct_text = " ".join(
+            str(child) for child in el.children if isinstance(child, NavigableString)
+        )
+        href = el.get("href") or ""
+        return (
+            el.name,
+            el.get("id"),
+            tuple(sorted(el.get("class", []))),
+            href if href.startswith("#") else None,
+            _keep_text(direct_text),
+        )
 
     def walk(el, depth: int = 0) -> None:
         if len(lines) >= max_lines or _hidden(el):

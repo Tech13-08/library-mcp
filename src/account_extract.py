@@ -17,17 +17,17 @@ def _clean_text(value: str) -> str:
 def parse_checkouts_html(html: str, cfg: AccountConfig) -> list[dict]:
     """Parse checkout rows from account page HTML"""
     soup = BeautifulSoup(html, "html.parser")
-    table = soup.select_one(cfg.checkouts["table_selector"])
+    table = soup.select_one(cfg.checkouts.table_selector)
     if table is None:
         return []
 
     rows = []
-    for row_el in table.select(cfg.checkouts["row_selector"]):
+    for row_el in table.select(cfg.checkouts.row_selector):
         row = {}
-        for name, field in cfg.checkouts["fields"].items():
-            el = row_el.select_one(field["selector"])
+        for name, field in cfg.checkouts.fields.items():
+            el = row_el.select_one(field.selector)
             value = _clean_text(el.get_text(" ", strip=True)) if el else None
-            pattern = field.get("pattern")
+            pattern = field.pattern
             if value and pattern:
                 match = re.search(pattern, value)
                 value = match.group(1) if match and match.groups() else None
@@ -57,13 +57,13 @@ def parse_holds_summary(
 
 def _open_tab(page, cfg: AccountConfig, name: str) -> None:
     """Open one account tab"""
-    locator = page.locator(cfg.tabs[name]).first
+    locator = page.locator(getattr(cfg.tabs, name)).first
     try:
         locator.wait_for(state="attached", timeout=5000)
     except Exception:
         page.goto(cfg.account_url, wait_until="domcontentloaded")
         page.wait_for_timeout(SETTLE_MS)
-        locator = page.locator(cfg.tabs[name]).first
+        locator = page.locator(getattr(cfg.tabs, name)).first
         locator.wait_for(state="attached", timeout=10000)
     try:
         locator.click(timeout=3000)
@@ -86,9 +86,9 @@ def _read_holds(page, cfg: AccountConfig, snapshots: dict | None = None) -> dict
     _open_tab(page, cfg, "holds")
     if snapshots is not None:
         snapshots["holds"] = account_prompt.account_snapshot_tree(page.content())
-    holds_text = page.locator(cfg.holds["panel_selector"]).inner_text(timeout=5000)
+    holds_text = page.locator(cfg.holds.panel_selector).inner_text(timeout=5000)
     return parse_holds_summary(
         holds_text,
-        cfg.holds.get("items_label", "Items on Hold"),
-        cfg.holds.get("ready_label", "Ready for Pickup"),
+        cfg.holds.items_label,
+        cfg.holds.ready_label,
     )

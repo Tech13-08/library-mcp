@@ -12,6 +12,54 @@ ACCOUNT_CONFIGS_DIR = ROOT / "account_configs"
 
 
 @dataclass
+class TabsConfig:
+    """
+    checkouts: checkouts tab selector
+    holds: holds tab selector
+    """
+
+    checkouts: str
+    holds: str
+
+
+@dataclass
+class CheckoutFieldConfig:
+    """
+    selector: field selector relative to checkout row
+    pattern: optional regex with one capture group
+    """
+
+    selector: str
+    pattern: str | None = None
+
+
+@dataclass
+class CheckoutsConfig:
+    """
+    table_selector: checkouts table selector
+    row_selector: one checkout row selector inside table
+    fields: checkout fields by output name
+    """
+
+    table_selector: str
+    row_selector: str
+    fields: dict[str, CheckoutFieldConfig]
+
+
+@dataclass
+class HoldsConfig:
+    """
+    panel_selector: holds panel selector
+    items_label: total holds count label
+    ready_label: ready holds count label
+    """
+
+    panel_selector: str
+    items_label: str = "Items on Hold"
+    ready_label: str = "Ready for Pickup"
+
+
+@dataclass
 class AccountConfig:
     """
     slug: library slug
@@ -37,9 +85,87 @@ class AccountConfig:
     password_selector: str
     submit_selector: str
     logged_in_texts: list[str]
-    tabs: dict
-    checkouts: dict
-    holds: dict
+    tabs: TabsConfig
+    checkouts: CheckoutsConfig
+    holds: HoldsConfig
+
+
+def _mapping(value, name: str) -> dict:
+    """Require a YAML mapping"""
+    if not isinstance(value, dict):
+        raise ValueError(f"{name} must be a mapping")
+    return value
+
+
+def _string(value, name: str) -> str:
+    """Require a non-empty YAML string"""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+    return value
+
+
+def _optional_string(value, name: str) -> str | None:
+    """Require a YAML string or null"""
+    if value is None:
+        return None
+    return _string(value, name)
+
+
+def _reject_unknown(raw: dict, allowed: set[str], name: str) -> None:
+    """Reject unknown YAML keys"""
+    unknown = set(raw) - allowed
+    if unknown:
+        raise ValueError(f"unknown {name} config keys: {sorted(unknown)}")
+
+
+def _tabs_from_raw(raw) -> TabsConfig:
+    """Build tabs config from parsed YAML"""
+    raw = _mapping(raw, "tabs")
+    _reject_unknown(raw, {"checkouts", "holds"}, "tabs")
+    return TabsConfig(
+        checkouts=_string(raw.get("checkouts"), "tabs.checkouts"),
+        holds=_string(raw.get("holds"), "tabs.holds"),
+    )
+
+
+def _checkouts_from_raw(raw) -> CheckoutsConfig:
+    """Build checkouts config from parsed YAML"""
+    raw = _mapping(raw, "checkouts")
+    _reject_unknown(raw, {"table_selector", "row_selector", "fields"}, "checkouts")
+    fields_raw = _mapping(raw.get("fields"), "checkouts.fields")
+    if not fields_raw:
+        raise ValueError("checkouts.fields must not be empty")
+
+    fields = {}
+    for name, field_raw in fields_raw.items():
+        field_raw = _mapping(field_raw, f"checkouts.fields.{name}")
+        _reject_unknown(field_raw, {"selector", "pattern"}, f"checkouts.fields.{name}")
+        fields[name] = CheckoutFieldConfig(
+            selector=_string(field_raw.get("selector"), f"checkouts.fields.{name}.selector"),
+            pattern=_optional_string(
+                field_raw.get("pattern"), f"checkouts.fields.{name}.pattern"
+            ),
+        )
+    for required in ("title", "due_date"):
+        if required not in fields:
+            raise ValueError(f"checkouts.fields missing {required}")
+
+    return CheckoutsConfig(
+        table_selector=_string(raw.get("table_selector"), "checkouts.table_selector"),
+        row_selector=_string(raw.get("row_selector"), "checkouts.row_selector"),
+        fields=fields,
+    )
+
+
+def _holds_from_raw(raw) -> HoldsConfig:
+    """Build holds config from parsed YAML"""
+    raw = _mapping(raw, "holds")
+    _reject_unknown(raw, {"panel_selector", "items_label", "ready_label"}, "holds")
+    return HoldsConfig(
+        panel_selector=_string(raw.get("panel_selector"), "holds.panel_selector"),
+        items_label=_string(raw.get("items_label", "Items on Hold"), "holds.items_label"),
+        ready_label=_string(raw.get("ready_label", "Ready for Pickup"), "holds.ready_label"),
+    )
 
 
 def load_account_config(library: str) -> AccountConfig:
@@ -54,42 +180,42 @@ def load_account_config(library: str) -> AccountConfig:
 
 def account_config_from_raw(public, raw: dict) -> AccountConfig:
     """Build account config from parsed YAML"""
-    unknown = set(raw) - {"account_url", "login", "logged_in_texts", "tabs", "checkouts", "holds"}
-    if unknown:
-        raise ValueError(f"unknown account config keys: {sorted(unknown)}")
+    raw = _mapping(raw, "account")
+    _reject_unknown(
+        raw,
+        {"account_url", "login", "logged_in_texts", "tabs", "checkouts", "holds"},
+        "account",
+    )
 
-    login = raw.get("login") or {}
-    unknown_login = set(login) - {
-        "open_selector",
-        "username_selector",
-        "password_selector",
-        "submit_selector",
-    }
-    if unknown_login:
-        raise ValueError(f"unknown login config keys: {sorted(unknown_login)}")
+    login = _mapping(raw.get("login"), "login")
+    _reject_unknown(
+        login,
+        {"open_selector", "username_selector", "password_selector", "submit_selector"},
+        "login",
+    )
 
-    account_fields = {
-        "account_url": raw.get("account_url"),
-        "open_selector": login.get("open_selector"),
-        "username_selector": login.get("username_selector"),
-        "password_selector": login.get("password_selector"),
-        "submit_selector": login.get("submit_selector"),
-        "logged_in_texts": raw.get("logged_in_texts"),
-        "tabs": raw.get("tabs"),
-        "checkouts": raw.get("checkouts"),
-        "holds": raw.get("holds"),
-    }
-    missing = [key for key, value in account_fields.items() if not value and key != "open_selector"]
-    if missing:
-        raise ValueError(f"account config missing: {missing}")
-    if not account_fields["account_url"].startswith("https://"):
+    account_url = _string(raw.get("account_url"), "account_url")
+    if not account_url.startswith("https://"):
         raise ValueError("account_url must use https")
-    if not isinstance(account_fields["logged_in_texts"], list):
-        raise ValueError("logged_in_texts must be a list")
+
+    logged_in_texts = raw.get("logged_in_texts")
+    if not isinstance(logged_in_texts, list) or not logged_in_texts:
+        raise ValueError("logged_in_texts must be a non-empty list")
+    logged_in_texts = [
+        _string(text, f"logged_in_texts[{i}]") for i, text in enumerate(logged_in_texts)
+    ]
 
     return AccountConfig(
         slug=public.slug,
         name=public.name,
         system=public.system or "unknown",
-        **account_fields,
+        account_url=account_url,
+        open_selector=_optional_string(login.get("open_selector"), "login.open_selector"),
+        username_selector=_string(login.get("username_selector"), "login.username_selector"),
+        password_selector=_string(login.get("password_selector"), "login.password_selector"),
+        submit_selector=_string(login.get("submit_selector"), "login.submit_selector"),
+        logged_in_texts=logged_in_texts,
+        tabs=_tabs_from_raw(raw.get("tabs")),
+        checkouts=_checkouts_from_raw(raw.get("checkouts")),
+        holds=_holds_from_raw(raw.get("holds")),
     )

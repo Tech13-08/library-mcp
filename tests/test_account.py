@@ -107,3 +107,48 @@ def test_parse_holds_summary():
         "items_on_hold": 0,
         "ready_for_pickup": 0,
     }
+
+
+def _valid_account_raw():
+    return {
+        "account_url": "https://example.com/account",
+        "login": {
+            "open_selector": None,
+            "username_selector": "#username",
+            "password_selector": "#password",
+            "submit_selector": "#submit",
+        },
+        "logged_in_texts": ["Checkouts", "Log Out"],
+        "tabs": {"checkouts": "#checkoutsTab", "holds": "#holdsTab"},
+        "checkouts": {
+            "table_selector": "table",
+            "row_selector": "tr",
+            "fields": {
+                "title": {"selector": ".title"},
+                "due_date": {"selector": ".due"},
+            },
+        },
+        "holds": {"panel_selector": "#holds"},
+    }
+
+
+def test_account_config_rejects_bad_nested_yaml():
+    from types import SimpleNamespace
+
+    import pytest
+
+    public = SimpleNamespace(slug="example", name="Example", system="test")
+    raw = _valid_account_raw()
+    raw["tabs"] = {"checkouts": "#checkoutsTab"}
+    with pytest.raises(ValueError, match="tabs.holds"):
+        account.account_config_from_raw(public, raw)
+
+    raw = _valid_account_raw()
+    raw["checkouts"]["fields"] = {"title": {"selector": ".title"}}
+    with pytest.raises(ValueError, match="missing due_date"):
+        account.account_config_from_raw(public, raw)
+
+    raw = _valid_account_raw()
+    raw["logged_in_texts"] = ["Checkouts", ""]
+    with pytest.raises(ValueError, match="logged_in_texts"):
+        account.account_config_from_raw(public, raw)

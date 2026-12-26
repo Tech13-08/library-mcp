@@ -7,7 +7,7 @@ import time
 
 import yaml
 
-from src import account_service as account, account_prompt, vault, catalog_service as service
+from src import account_service as account, account_setup, catalog_service as service, vault
 from src.config import slugify
 
 DRAFTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "drafts"
@@ -165,54 +165,25 @@ def cmd_holds(args) -> None:
 
 def cmd_account_prompt(args) -> None:
     """Capture redacted account snapshots and write a selector prompt"""
-    from playwright.sync_api import sync_playwright
+    instructions = {
+        "login": "Open the library account login page. Do not enter credentials yet.",
+        "account_home": "Log in manually and open the account home page.",
+        "checkouts": "Open the checkouts section.",
+        "holds": "Open the holds section.",
+    }
 
-    from src.config import load_config, resolve_library
+    def wait_for_stage(stage: str) -> None:
+        print(instructions[stage])
+        input("Press Enter when ready... ")
 
-    public = load_config(str(resolve_library(args.library)))
-    stages = [
-        ("login", "Open the library login page. Do not enter credentials yet."),
-        ("account_home", "Log in and wait for the account home page."),
-        ("checkouts", "Open the checkouts section."),
-        ("holds", "Open the holds section."),
-    ]
-    snapshots = {}
-
-    with sync_playwright() as p:
-        try:
-            browser = p.chromium.connect_over_cdp(account.DEFAULT_CDP_URL)
-        except Exception as e:
-            raise SystemExit(
-                "could not connect to browser at "
-                f"{account.DEFAULT_CDP_URL}, launch Chrome or Edge with "
-                "--remote-debugging-port=9222 first"
-            ) from e
-        context = browser.contexts[0] if browser.contexts else browser.new_context()
-        page = context.pages[0] if context.pages else context.new_page()
-
-        for stage, instruction in stages:
-            input(f"{instruction} Then press Enter here: ")
-            snapshots[stage] = account_prompt.account_snapshot_tree(page.content())
-            if stage == "account_home":
-                account.save_session(context, public.slug, page.url)
-
-    prompt = account_prompt.build_account_prompt(
-        public.name, public.slug, public.system or "unknown", snapshots
-    )
-    drafts = Path("drafts")
-    drafts.mkdir(exist_ok=True)
-    prompt_path = drafts / f"{public.slug}-account-prompt.md"
-    draft_path = drafts / f"{public.slug}-account.yaml"
-    prompt_path.write_text(prompt)
-    if not draft_path.exists():
-        draft_path.write_text("# Paste model YAML here, then run account-save\n")
-    print(prompt_path)
-    print(draft_path)
+    result = account_setup.capture_account_prompt(args.library, wait_for_stage)
+    print(f"prompt: {result['prompt_path']}")
+    print(f"draft: {result['draft_path']}")
 
 
 def cmd_account_save(args) -> None:
     """Validate and save a draft account config"""
-    result = account.save_account_config(
+    result = account_setup.save_account_draft(
         args.library,
         args.draft,
         expected_checkouts=args.expect_checkouts,
@@ -220,26 +191,15 @@ def cmd_account_save(args) -> None:
         expected_title=args.expect_title,
         expected_due=args.expect_due,
     )
-    if result["saved"]:
-        print(result["path"])
-        print({"checkouts": result["checkouts"], "holds": result["holds"]})
-        return
-
-    from src.config import load_config, resolve_library
-
-    public = load_config(str(resolve_library(args.library)))
-    repair = account_prompt.build_account_repair_prompt(
-        result["previous_yaml"], result["errors"], result.get("snapshots", {})
-    )
-    drafts = Path("drafts")
-    drafts.mkdir(exist_ok=True)
-    repair_path = drafts / f"{public.slug}-account-repair.md"
-    repair_path.write_text(repair)
-    print("account config not saved")
-    for error in result["errors"]:
-        print(f"- {error}")
-    print(repair_path)
-    raise SystemExit(1)
+    if not result["saved"]:
+        print("account config invalid:")
+        for error in result["errors"]:
+            print(f"- {error}")
+        print(f"repair prompt: {result['repair_path']}")
+        raise SystemExit(1)
+    print(f"saved {result['path']}")
+    print(f"checkouts: {result['checkouts']}")
+    print(f"holds: {result['holds']}")
 
 
 def cmd_credentials_set(args) -> None:
