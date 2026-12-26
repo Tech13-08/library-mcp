@@ -5,7 +5,7 @@ import pathlib
 from playwright.sync_api import sync_playwright
 
 from src import account_snapshot
-from src.account_browser import DEFAULT_CDP_URL, save_session
+from src.account_browser import DEFAULT_CDP_URL, ensure_cdp_browser, save_session
 from src.account_validation import save_account_config
 from src.config import load_config, resolve_library
 
@@ -21,6 +21,8 @@ def capture_account_snapshots(
 ) -> dict:
     """Capture redacted account snapshots from a real browser over CDP"""
     public = load_config(str(resolve_library(library)))
+    start_url = next(iter(public.tools.values())).url_template.format(query="Steelheart")
+    ensure_cdp_browser(public.slug, start_url, cdp_url)
 
     with sync_playwright() as p:
         try:

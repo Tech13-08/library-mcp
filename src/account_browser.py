@@ -1,7 +1,11 @@
 """Library account browser sessions"""
 
 import json
+import os
 import pathlib
+import subprocess
+import time
+import urllib.request
 from contextlib import contextmanager
 from urllib.parse import urlparse
 
@@ -15,6 +19,73 @@ from src.config import slugify
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SESSION_ROOT = ROOT / ".library-mcp" / "sessions"
 DEFAULT_CDP_URL = "http://127.0.0.1:9222"
+
+
+def _cdp_ready(cdp_url: str) -> bool:
+    """Check whether a CDP browser is reachable"""
+    try:
+        with urllib.request.urlopen(f"{cdp_url}/json/version", timeout=1) as response:
+            return response.status == 200
+    except Exception:
+        return False
+
+
+def _windows_browser_exe() -> pathlib.Path | None:
+    """Find Edge or Chrome executable from WSL"""
+    candidates = [
+        pathlib.Path("/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"),
+        pathlib.Path("/mnt/c/Program Files/Microsoft/Edge/Application/msedge.exe"),
+        pathlib.Path("/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"),
+        pathlib.Path("/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe"),
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _windows_profile_dir(slug: str) -> str | None:
+    """Windows profile path for one library account browser"""
+    users_root = pathlib.Path("/mnt/c/Users")
+    if not users_root.exists():
+        return None
+    username = os.environ.get("USER")
+    user_dir = users_root / username if username else None
+    if not user_dir or not user_dir.exists():
+        ignored = {"Public", "Default", "Default User", "All Users"}
+        choices = [path for path in users_root.iterdir() if path.is_dir() and path.name not in ignored]
+        if not choices:
+            return None
+        user_dir = choices[0]
+    profile = user_dir / "AppData" / "Local" / "library-mcp" / "profiles" / slugify(slug)
+    profile.mkdir(parents=True, exist_ok=True)
+    return "C:\\" + "\\".join(profile.parts[3:])
+
+
+def ensure_cdp_browser(slug: str, account_url: str, cdp_url: str = DEFAULT_CDP_URL) -> bool:
+    """Launch Edge or Chrome with CDP if needed"""
+    if _cdp_ready(cdp_url):
+        return True
+    exe = _windows_browser_exe()
+    profile_dir = _windows_profile_dir(slug)
+    if not exe or not profile_dir:
+        return False
+    port = urlparse(cdp_url).port or 9222
+    subprocess.Popen(
+        [
+            str(exe),
+            f"--remote-debugging-port={port}",
+            f"--user-data-dir={profile_dir}",
+            account_url,
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(30):
+        if _cdp_ready(cdp_url):
+            return True
+        time.sleep(0.5)
+    return False
 
 
 def session_path(slug: str) -> pathlib.Path:
