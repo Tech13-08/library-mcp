@@ -2,19 +2,19 @@
 
 import yaml
 
-from src.capture import fetch_html, fetch_url
-from src.config import CONFIGS_DIR, load_config, resolve_library, slugify
-from src.prompt import build_repair_prompt, build_snapshot_prompt
+from src.library_capture import fetch_html, fetch_url
+from src.library_config import LIBRARY_CONFIGS_DIR, load_config, resolve_library, slugify
+from src.library_prompt import build_repair_prompt, build_snapshot_prompt
 from src.library_setup import UnknownSystem, save_validated_config, setup_from_template
-from src.snapshot import snapshot_tree
-from src.tool_runner import run_tool
-from src.validate import coverage, validate_config
+from src.library_snapshot import snapshot_tree
+from src.library_tool_runner import run_tool
+from src.library_validate import coverage, validate_config
 
 
 def list_libraries() -> list[dict]:
     """List configured libraries and their catalog system"""
     out = []
-    for path in sorted(CONFIGS_DIR.glob("*.yaml")):
+    for path in sorted(LIBRARY_CONFIGS_DIR.glob("*.yaml")):
         cfg = load_config(str(path))
         out.append({"slug": cfg.slug, "name": cfg.name, "system": cfg.system or "unknown"})
     return out

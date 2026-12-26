@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 from src import account_snapshot
 from src.account_browser import DEFAULT_CDP_URL, ensure_cdp_browser, save_session
 from src.account_validation import save_account_config
-from src.config import load_config, resolve_library
+from src.library_config import load_config, resolve_library
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DRAFTS_DIR = ROOT / "drafts"

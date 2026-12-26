@@ -2,8 +2,8 @@
 
 import pytest
 
-from src import validate
-from src.validate import ValidationError, _looks_like_availability, coverage, validate_config
+from src import library_validate as validate
+from src.library_validate import ValidationError, _looks_like_availability, coverage, validate_config
 
 VALID_CONFIG = """
 slug: test-library

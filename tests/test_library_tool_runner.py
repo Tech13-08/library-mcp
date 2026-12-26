@@ -2,8 +2,8 @@
 
 import pytest
 
-from src.config import FieldConfig, LibraryConfig, ToolConfig
-from src.tool_runner import EmptyResult, LayoutChanged, run_tool
+from src.library_config import FieldConfig, LibraryConfig, ToolConfig
+from src.library_tool_runner import EmptyResult, LayoutChanged, run_tool
 
 HTML = """
 <div class="result"><a class="title">Steelheart</a>

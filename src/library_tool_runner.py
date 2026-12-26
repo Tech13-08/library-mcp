@@ -4,7 +4,7 @@ import re
 
 from bs4 import BeautifulSoup, Tag
 
-from src.config import FieldConfig, LibraryConfig
+from src.library_config import FieldConfig, LibraryConfig
 
 CANONICAL_FIELDS = ("title", "author", "call_number", "format", "availability")
 

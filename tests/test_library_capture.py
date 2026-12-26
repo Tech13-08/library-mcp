@@ -2,8 +2,8 @@
 
 import pytest
 
-from src.capture import build_url
-from src.config import FieldConfig, LibraryConfig, ToolConfig
+from src.library_capture import build_url
+from src.library_config import FieldConfig, LibraryConfig, ToolConfig
 
 
 def _cfg():

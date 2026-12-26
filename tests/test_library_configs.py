@@ -5,11 +5,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.config import load_config
+from src.library_config import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG_PATHS = sorted((ROOT / "configs").glob("*.yaml"))
-TEMPLATE_PATHS = sorted((ROOT / "templates").glob("*.yaml"))
+CONFIG_PATHS = sorted((ROOT / "library_configs").glob("*.yaml"))
+TEMPLATE_PATHS = sorted((ROOT / "library_templates").glob("*.yaml"))
 
 
 def test_config_and_template_files_exist():

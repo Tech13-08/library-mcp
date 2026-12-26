@@ -13,8 +13,8 @@ from playwright.sync_api import sync_playwright
 
 from src import vault
 from src.account_config import AccountConfig, load_account_config
-from src.capture import SETTLE_MS, USER_AGENT
-from src.config import slugify
+from src.library_capture import SETTLE_MS, USER_AGENT
+from src.library_config import slugify
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SESSION_ROOT = ROOT / ".library-mcp" / "sessions"

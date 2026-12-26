@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.detect import FINGERPRINTS, detect_system
+from src.library_detect import FINGERPRINTS, detect_system
 
 
 @pytest.mark.parametrize(("system", "markers"), sorted(FINGERPRINTS.items()))

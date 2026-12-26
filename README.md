@@ -17,12 +17,12 @@ make search LIBRARY=<library-slug> QUERY=<media-name>
 make setup NAME="<library-name>" URL="<search-url-with-media-name>"
 make prompt NAME="<library-name>" URL="<search-url-with-media-name>"
 make save DRAFT=drafts/<library-slug>.yaml
-make check CONFIG=configs/<library-slug>.yaml
+make check CONFIG=library_configs/<library-slug>.yaml
 make test
 make system-test
 ```
 
-setup is for a library on a known catalog system. prompt writes a prompt and draft config for an unknown system, then save validates the model-written config before putting it in configs/.
+setup is for a library on a known catalog system. prompt writes a prompt and draft config for an unknown system, then save validates the model-written config before putting it in library_configs/.
 
 ## Account CLI
 

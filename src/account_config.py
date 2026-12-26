@@ -5,10 +5,10 @@ from dataclasses import dataclass
 
 import yaml
 
-from src.config import load_config, resolve_library
+from src.library_config import FieldConfig, load_config, resolve_library
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-ACCOUNT_CONFIGS_DIR = ROOT / "account_configs"
+ACCOUNT_LIBRARY_CONFIGS_DIR = ROOT / "account_configs"
 
 
 @dataclass
@@ -20,17 +20,6 @@ class TabsConfig:
 
     checkouts: str
     holds: str
-
-
-@dataclass
-class FieldConfig:
-    """
-    selector: field selector relative to checkout row
-    pattern: optional regex with one capture group
-    """
-
-    selector: str
-    pattern: str | None = None
 
 
 @dataclass
@@ -357,7 +346,7 @@ def _actions_from_raw(raw) -> ActionsConfig | None:
 def load_account_config(library: str) -> AccountConfig:
     """Load account config linked to a public library config by slug"""
     public = load_config(str(resolve_library(library)))
-    path = ACCOUNT_CONFIGS_DIR / f"{public.slug}.yaml"
+    path = ACCOUNT_LIBRARY_CONFIGS_DIR / f"{public.slug}.yaml"
     if not path.exists():
         raise ValueError(f"account not configured for {public.slug}")
 
@@ -406,3 +395,18 @@ def account_config_from_raw(public, raw: dict) -> AccountConfig:
         holds=_holds_from_raw(raw.get("holds")),
         actions=_actions_from_raw(raw.get("actions")),
     )
+
+
+def render_account_template(
+    system: str,
+    account_url: str,
+    search_url_template: str,
+) -> dict:
+    """Render account config dict from a system template"""
+    template = ACCOUNT_TEMPLATES_DIR / f"{system}.yaml"
+    if not template.exists():
+        raise ValueError(f"account template not found for {system}")
+    text = template.read_text()
+    text = text.replace("{account_url}", account_url)
+    text = text.replace("{search_url_template}", search_url_template)
+    return yaml.safe_load(text)

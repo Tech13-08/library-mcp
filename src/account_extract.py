@@ -5,7 +5,7 @@ import re
 from bs4 import BeautifulSoup
 
 from src.account_config import AccountConfig
-from src.capture import SETTLE_MS
+from src.library_capture import SETTLE_MS
 
 
 def _clean_text(value: str) -> str:

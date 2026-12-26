@@ -2,9 +2,9 @@
 
 import re
 
-from src.capture import fetch_html
-from src.config import load_config
-from src.tool_runner import run_tool
+from src.library_capture import fetch_html
+from src.library_config import load_config
+from src.library_tool_runner import run_tool
 
 MIN_AVAILABILITY_COVERAGE = 0.7
 MIN_SANE_FRACTION = 0.7

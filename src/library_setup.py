@@ -5,12 +5,12 @@ import tempfile
 
 import yaml
 
-from src.capture import fetch_url
-from src.config import CONFIGS_DIR, slugify
-from src.detect import detect_system
-from src.validate import coverage, validate_config
+from src.library_capture import fetch_url
+from src.library_config import LIBRARY_CONFIGS_DIR, slugify
+from src.library_detect import detect_system
+from src.library_validate import coverage, validate_config
 
-TEMPLATES_DIR = pathlib.Path(__file__).resolve().parents[1] / "templates"
+LIBRARY_TEMPLATES_DIR = pathlib.Path(__file__).resolve().parents[1] / "library_templates"
 
 
 class UnknownSystem(Exception):
@@ -25,7 +25,7 @@ class UnknownSystem(Exception):
 
 def _config_from_template(name: str, search_url: str, system: str) -> dict:
     """Build library config dict from catalog system template"""
-    template = yaml.safe_load((TEMPLATES_DIR / f"{system}.yaml").read_text())
+    template = yaml.safe_load((LIBRARY_TEMPLATES_DIR / f"{system}.yaml").read_text())
     url_template = search_url.replace("Steelheart", "{query}")
     return {
         "slug": slugify(name),
@@ -62,10 +62,10 @@ def save_validated_config(cfg: dict) -> dict:
     if not isinstance(slug, str) or not slug or slugify(slug) != slug:
         raise ValueError(f"invalid slug: {slug!r}")
 
-    CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
+    LIBRARY_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
     text = yaml.safe_dump(cfg, sort_keys=False)
 
-    with tempfile.NamedTemporaryFile("w", suffix=".tmp", dir=CONFIGS_DIR, delete=False) as tmp:
+    with tempfile.NamedTemporaryFile("w", suffix=".tmp", dir=LIBRARY_CONFIGS_DIR, delete=False) as tmp:
         tmp.write(text)
         tmp_path = pathlib.Path(tmp.name)
 
@@ -77,7 +77,7 @@ def save_validated_config(cfg: dict) -> dict:
 
     _fill_system(cfg)
     tmp_path.write_text(yaml.safe_dump(cfg, sort_keys=False))
-    final_path = CONFIGS_DIR / f"{slug}.yaml"
+    final_path = LIBRARY_CONFIGS_DIR / f"{slug}.yaml"
     tmp_path.replace(final_path)
     return {
         "path": str(final_path),

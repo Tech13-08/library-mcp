@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from src.snapshot import snapshot_tree
+from src.library_snapshot import snapshot_tree
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "html"
 FIXTURES = sorted(FIXTURE_DIR.glob("*.html"))

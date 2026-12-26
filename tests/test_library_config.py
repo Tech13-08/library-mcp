@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from src.config import ConfigError, load_config, save_config
+from src.library_config import ConfigError, load_config, save_config
 
 VALID = """
 slug: test-library

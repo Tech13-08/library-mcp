@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 
 from src.account_browser import _account_result, logged_in_account
 from src.account_extract import _clean_text, _open_tab, _read_holds
-from src.capture import SETTLE_MS
+from src.library_capture import SETTLE_MS
 
 
 def _place_hold_config(cfg):

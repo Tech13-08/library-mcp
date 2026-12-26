@@ -8,8 +8,8 @@ import time
 
 import yaml
 
-from src import account_actions, account_service as account, account_setup, catalog_service as service, vault
-from src.config import slugify
+from src import account_actions, account_service as account, account_setup, library_service as service, vault
+from src.library_config import slugify
 
 DRAFTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "drafts"
 
@@ -348,7 +348,7 @@ def cmd_credentials_set(args) -> None:
     """Store encrypted credentials for one library"""
     import getpass
 
-    from src.config import load_config, resolve_library
+    from src.library_config import load_config, resolve_library
 
     public = load_config(str(resolve_library(args.library)))
     username = getpass.getpass("Library card / username: ")
@@ -367,7 +367,7 @@ def cmd_credentials_list(args) -> None:
 
 def cmd_credentials_remove(args) -> None:
     """Remove stored credentials for one library"""
-    from src.config import load_config, resolve_library
+    from src.library_config import load_config, resolve_library
 
     public = load_config(str(resolve_library(args.library)))
     removed = vault.remove_credentials(public.slug)

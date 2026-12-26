@@ -1,6 +1,6 @@
 """Compile prompts"""
 
-from src.snapshot import snapshot_tree
+from src.library_snapshot import snapshot_tree
 
 FENCE = "`" * 3
 

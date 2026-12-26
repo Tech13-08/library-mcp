@@ -26,7 +26,7 @@ help:
 		'make setup NAME="<library-name>" URL="<search-url>"' \
 		'make prompt NAME="<library-name>" URL="<search-url-with-Steelheart>"' \
 		'make save DRAFT=drafts/<library-slug>.yaml' \
-		'make check CONFIG=configs/<library-slug>.yaml' \
+		'make check CONFIG=library_configs/<library-slug>.yaml' \
 		'make mcp' \
 		'make cli ARGS="<command> <args>"'
 
@@ -51,7 +51,7 @@ save:
 	$(CLI) save "$(DRAFT)"
 
 check:
-	@test -n "$(CONFIG)" || (echo 'usage: make check CONFIG=configs/<library-slug>.yaml'; exit 1)
+	@test -n "$(CONFIG)" || (echo 'usage: make check CONFIG=library_configs/<library-slug>.yaml'; exit 1)
 	$(CLI) check "$(CONFIG)"
 
 mcp:
@@ -92,3 +92,18 @@ suspend-hold:
 	@test -n "$(START)" || (echo 'usage: make suspend-hold LIBRARY=<slug> START=YYYY-MM-DD END=YYYY-MM-DD TITLE=<title>'; exit 1)
 	@test -n "$(END)" || (echo 'usage: make suspend-hold LIBRARY=<slug> START=YYYY-MM-DD END=YYYY-MM-DD TITLE=<title>'; exit 1)
 	$(CLI) suspend-hold "$(LIBRARY)" --start "$(START)" --end "$(END)" $(if $(INDEX),--index "$(INDEX)") $(if $(TITLE),--title "$(TITLE)") $(if $(HOLD_ID),--hold-id "$(HOLD_ID)")
+
+.PHONY: login credentials account-snapshot account-save
+
+login:
+	$(CLI) login "$(LIBRARY)"
+
+credentials:
+	$(CLI) credentials list
+
+account-snapshot:
+	$(CLI) account-snapshot "$(LIBRARY)"
+
+account-save:
+	@test -n "$(DRAFT)" || (echo 'usage: make account-save LIBRARY=<slug> DRAFT=drafts/<slug>-account.yaml'; exit 1)
+	$(CLI) account-save "$(LIBRARY)" "$(DRAFT)"

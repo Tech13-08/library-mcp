@@ -68,15 +68,15 @@ class SystemTest:
 
     @property
     def known_config(self):
-        return ROOT / "configs" / f"{KNOWN_SLUG}.yaml"
+        return ROOT / "library_configs" / f"{KNOWN_SLUG}.yaml"
 
     @property
     def unknown_config(self):
-        return ROOT / "configs" / f"{UNKNOWN_SLUG}.yaml"
+        return ROOT / "library_configs" / f"{UNKNOWN_SLUG}.yaml"
 
     @property
     def unknown_template(self):
-        return ROOT / "templates" / f"{UNKNOWN_TEMPLATE}.yaml"
+        return ROOT / "library_templates" / f"{UNKNOWN_TEMPLATE}.yaml"
 
     @property
     def draft_artifacts(self):
@@ -330,7 +330,7 @@ class SystemTest:
         if self.temp_dir is None:
             return
         for slug in self.moved_config_slugs:
-            (ROOT / "configs" / f"{slug}.yaml").unlink(missing_ok=True)
+            (ROOT / "library_configs" / f"{slug}.yaml").unlink(missing_ok=True)
         if self.draft_backup_done:
             for path in self.draft_artifacts:
                 path.unlink(missing_ok=True)

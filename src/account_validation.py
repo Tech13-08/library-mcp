@@ -6,9 +6,9 @@ import re
 import yaml
 
 from src.account_browser import _headless_context, _open_logged_in_page, save_session
-from src.account_config import ACCOUNT_CONFIGS_DIR, AccountConfig, account_config_from_raw
+from src.account_config import ACCOUNT_LIBRARY_CONFIGS_DIR, AccountConfig, account_config_from_raw
 from src.account_extract import _read_checkouts, _read_holds
-from src.config import load_config, resolve_library
+from src.library_config import load_config, resolve_library
 
 
 def validate_account_config(
@@ -118,7 +118,7 @@ def save_account_config(
     if not result["valid"]:
         return {"saved": False, "previous_yaml": previous_yaml, **result}
 
-    ACCOUNT_CONFIGS_DIR.mkdir(exist_ok=True)
-    path = ACCOUNT_CONFIGS_DIR / f"{public.slug}.yaml"
+    ACCOUNT_LIBRARY_CONFIGS_DIR.mkdir(exist_ok=True)
+    path = ACCOUNT_LIBRARY_CONFIGS_DIR / f"{public.slug}.yaml"
     path.write_text(yaml.safe_dump(raw, sort_keys=False))
     return {"saved": True, "path": str(path), "previous_yaml": previous_yaml, **result}

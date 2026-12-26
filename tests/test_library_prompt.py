@@ -1,6 +1,6 @@
 """Tests for compile and repair prompt assembly"""
 
-from src.prompt import build_repair_prompt, build_snapshot_prompt
+from src.library_prompt import build_repair_prompt, build_snapshot_prompt
 
 HTML = """
 <html><body>

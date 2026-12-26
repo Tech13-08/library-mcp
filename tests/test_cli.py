@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src import cli, config, catalog_service as service
+from src import cli, library_config as config, library_service as service
 from src.library_setup import UnknownSystem
 
 VALID_CONFIG = """
@@ -61,13 +61,13 @@ def test_cmd_save_valid(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         service,
         "save_validated_config",
-        lambda cfg: {"path": "configs/new-library.yaml", "coverage": {"availability": 0.9}},
+        lambda cfg: {"path": "library_configs/new-library.yaml", "coverage": {"availability": 0.9}},
     )
 
     cli.cmd_save(SimpleNamespace(path=str(draft_path)))
 
     out = capsys.readouterr().out
-    assert "saved: configs/new-library.yaml" in out
+    assert "saved: library_configs/new-library.yaml" in out
     assert "availability" in out
 
 
@@ -137,8 +137,8 @@ def test_cmd_setup_unknown_system(monkeypatch, capsys):
 
 def test_cmd_list_and_search(tmp_path, monkeypatch, capsys):
     (tmp_path / "cerritos-library.yaml").write_text(VALID_CONFIG)
-    monkeypatch.setattr(config, "CONFIGS_DIR", tmp_path)
-    monkeypatch.setattr(service, "CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(config, "LIBRARY_CONFIGS_DIR", tmp_path)
+    monkeypatch.setattr(service, "LIBRARY_CONFIGS_DIR", tmp_path)
     monkeypatch.setattr(
         service, "fetch_html", lambda cfg, tool_name, query: "<html>Steelheart</html>"
     )

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-CONFIGS_DIR = Path(__file__).resolve().parents[1] / "configs"
+LIBRARY_CONFIGS_DIR = Path(__file__).resolve().parents[1] / "library_configs"
 
 
 class ConfigError(ValueError):
@@ -77,7 +77,7 @@ def slugify(name: str) -> str:
 def resolve_library(library: str) -> Path:
     """Resolve exact or partial library slug to config path"""
     requested = slugify(library)
-    by_slug = {path.stem: path for path in sorted(CONFIGS_DIR.glob("*.yaml"))}
+    by_slug = {path.stem: path for path in sorted(LIBRARY_CONFIGS_DIR.glob("*.yaml"))}
     if requested in by_slug:
         return by_slug[requested]
     matches = [slug for slug in by_slug if requested and requested in slug]

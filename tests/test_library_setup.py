@@ -3,8 +3,8 @@
 import pytest
 import yaml
 
-from src import config, library_setup as setup
-from src.config import slugify
+from src import library_config as config, library_setup as setup
+from src.library_config import slugify
 from src.library_setup import UnknownSystem, save_validated_config, setup_from_template
 
 
@@ -49,7 +49,7 @@ def test_slugify(name, expected):
 
 def test_save_validated_config_valid(tmp_path, monkeypatch):
     configs_dir = tmp_path / "configs"
-    monkeypatch.setattr(setup, "CONFIGS_DIR", configs_dir)
+    monkeypatch.setattr(setup, "LIBRARY_CONFIGS_DIR", configs_dir)
     monkeypatch.setattr(setup, "validate_config", lambda path: _results())
     monkeypatch.setattr(setup, "fetch_url", lambda url: "<html>briefcitCell bibItemsEntry</html>")
 
@@ -69,7 +69,7 @@ def test_save_validated_config_invalid_keeps_existing(tmp_path, monkeypatch):
     configs_dir.mkdir()
     final_path = configs_dir / "test-library.yaml"
     final_path.write_text("old config\n")
-    monkeypatch.setattr(setup, "CONFIGS_DIR", configs_dir)
+    monkeypatch.setattr(setup, "LIBRARY_CONFIGS_DIR", configs_dir)
 
     def fake_validate(path):
         raise ValueError("availability coverage too low")
@@ -84,7 +84,7 @@ def test_save_validated_config_invalid_keeps_existing(tmp_path, monkeypatch):
 
 
 def test_save_validated_config_invalid_slug(tmp_path, monkeypatch):
-    monkeypatch.setattr(setup, "CONFIGS_DIR", tmp_path / "configs")
+    monkeypatch.setattr(setup, "LIBRARY_CONFIGS_DIR", tmp_path / "configs")
     cfg = _cfg()
     cfg["slug"] = "Bad Slug"
 
@@ -127,8 +127,8 @@ def test_setup_from_template_known_system(tmp_path, monkeypatch):
         },
     }
     (templates_dir / "bibliocommons.yaml").write_text(yaml.safe_dump(template))
-    monkeypatch.setattr(setup, "TEMPLATES_DIR", templates_dir)
-    monkeypatch.setattr(setup, "CONFIGS_DIR", configs_dir)
+    monkeypatch.setattr(setup, "LIBRARY_TEMPLATES_DIR", templates_dir)
+    monkeypatch.setattr(setup, "LIBRARY_CONFIGS_DIR", configs_dir)
     monkeypatch.setattr(
         setup,
         "fetch_url",
@@ -149,5 +149,5 @@ def test_setup_from_template_known_system(tmp_path, monkeypatch):
 
 
 def test_setup_dirs_are_absolute():
-    assert config.CONFIGS_DIR.is_absolute()
-    assert setup.TEMPLATES_DIR.is_absolute()
+    assert config.LIBRARY_CONFIGS_DIR.is_absolute()
+    assert setup.LIBRARY_TEMPLATES_DIR.is_absolute()
