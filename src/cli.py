@@ -2,12 +2,13 @@
 
 from pathlib import Path
 import argparse
+from datetime import date
 import pathlib
 import time
 
 import yaml
 
-from src import account_service as account, account_setup, catalog_service as service, vault
+from src import account_actions, account_service as account, account_setup, catalog_service as service, vault
 from src.config import slugify
 
 DRAFTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "drafts"
@@ -160,7 +161,10 @@ def cmd_holds(args) -> None:
     result = account.list_holds(args.library)
     if result["state"] != "logged_in":
         raise SystemExit(f"account state: {result['state']}, run login first")
-    print(result["holds"])
+    holds = result["holds"]
+    print({key: holds[key] for key in ("items_on_hold", "ready_for_pickup")})
+    for row in holds.get("rows", []):
+        print(row)
 
 
 def cmd_account_snapshot(args) -> None:
@@ -202,6 +206,143 @@ def cmd_account_save(args) -> None:
     print(f"checkouts: {result['checkouts']}")
     print(f"holds: {result['holds']}")
 
+
+
+def cmd_place_hold(args) -> None:
+    """Search candidates or place one hold after confirmation"""
+    result = account_actions.search_hold_candidates(args.library, args.query)
+    if result["state"] != "logged_in":
+        raise SystemExit(f"account state: {result['state']}, run login first")
+    candidates = result["candidates"]
+    if args.index is None:
+        for candidate in candidates:
+            print(candidate)
+        print("rerun with --index N to place a hold")
+        return
+    if args.index < 0 or args.index >= len(candidates):
+        raise SystemExit(f"candidate index out of range: {args.index}")
+    candidate = candidates[args.index]
+    pickup = args.pickup or "default pickup library"
+    print(f"place hold: {candidate}")
+    print(f"pickup: {pickup}")
+    answer = input("Confirm place hold? [y/N] ").strip().lower()
+    if answer != "y":
+        print("cancelled")
+        return
+    placed = account_actions.place_hold(
+        args.library,
+        args.query,
+        args.index,
+        pickup=args.pickup,
+        expected_record_id=candidate["record_id"],
+    )
+    print(placed)
+
+
+def cmd_cancel_hold(args) -> None:
+    """List holds or cancel one hold after confirmation"""
+    result = account.list_holds(args.library)
+    if result["state"] != "logged_in":
+        raise SystemExit(f"account state: {result['state']}, run login first")
+    rows = result["holds"].get("rows", [])
+    if args.index is None and not args.title and not args.hold_id:
+        for index, row in enumerate(rows):
+            print({"index": index, **row})
+        print("rerun with --index N, --title TITLE, or --hold-id ID")
+        return
+    matches = []
+    for index, row in enumerate(rows):
+        if args.index is not None and index != args.index:
+            continue
+        if args.title and row.get("title", "").lower() != args.title.lower():
+            continue
+        if args.hold_id and row.get("hold_id") != args.hold_id:
+            continue
+        matches.append(row)
+    if len(matches) != 1:
+        raise SystemExit(f"expected one matching hold, found {len(matches)}")
+    print(f"cancel hold: {matches[0]}")
+    answer = input("Confirm cancel hold? [y/N] ").strip().lower()
+    if answer != "y":
+        print("cancelled")
+        return
+    print(
+        account_actions.cancel_hold(
+            args.library,
+            index=args.index,
+            title=args.title,
+            hold_id=args.hold_id,
+        )
+    )
+
+
+def cmd_edit_pickup(args) -> None:
+    """Change one hold pickup library after confirmation"""
+    result = account.list_holds(args.library)
+    if result["state"] != "logged_in":
+        raise SystemExit(f"account state: {result['state']}, run login first")
+    rows = result["holds"].get("rows", [])
+    matches = []
+    for index, row in enumerate(rows):
+        if args.index is not None and index != args.index:
+            continue
+        if args.title and row.get("title", "").lower() != args.title.lower():
+            continue
+        if args.hold_id and row.get("hold_id") != args.hold_id:
+            continue
+        matches.append(row)
+    if len(matches) != 1:
+        raise SystemExit(f"expected one matching hold, found {len(matches)}")
+    print(f"edit pickup: {matches[0]}")
+    print(f"new pickup: {args.pickup}")
+    answer = input("Confirm edit pickup? [y/N] ").strip().lower()
+    if answer != "y":
+        print("cancelled")
+        return
+    print(
+        account_actions.edit_hold_pickup(
+            args.library,
+            args.pickup,
+            index=args.index,
+            title=args.title,
+            hold_id=args.hold_id,
+        )
+    )
+
+
+def cmd_suspend_hold(args) -> None:
+    """Suspend one hold after confirmation"""
+    result = account.list_holds(args.library)
+    if result["state"] != "logged_in":
+        raise SystemExit(f"account state: {result['state']}, run login first")
+    rows = result["holds"].get("rows", [])
+    matches = []
+    for index, row in enumerate(rows):
+        if args.index is not None and index != args.index:
+            continue
+        if args.title and row.get("title", "").lower() != args.title.lower():
+            continue
+        if args.hold_id and row.get("hold_id") != args.hold_id:
+            continue
+        matches.append(row)
+    if len(matches) != 1:
+        raise SystemExit(f"expected one matching hold, found {len(matches)}")
+    print(f"suspend hold: {matches[0]}")
+    print(f"dates: {args.start} to {args.end}")
+    answer = input("Confirm suspend hold? [y/N] ").strip().lower()
+    if answer != "y":
+        print("cancelled")
+        return
+    print(
+        account_actions.suspend_hold(
+            args.library,
+            date.fromisoformat(args.start),
+            date.fromisoformat(args.end),
+            index=args.index,
+            title=args.title,
+            hold_id=args.hold_id,
+        )
+    )
 
 def cmd_credentials_set(args) -> None:
     """Store encrypted credentials for one library"""
@@ -295,6 +436,37 @@ def main() -> None:
     p.add_argument("--expect-due")
     p.set_defaults(func=cmd_account_save)
 
+
+    p = sub.add_parser("place-hold")
+    p.add_argument("library")
+    p.add_argument("query")
+    p.add_argument("--index", type=int)
+    p.add_argument("--pickup")
+    p.set_defaults(func=cmd_place_hold)
+
+    p = sub.add_parser("cancel-hold")
+    p.add_argument("library")
+    p.add_argument("--index", type=int)
+    p.add_argument("--title")
+    p.add_argument("--hold-id")
+    p.set_defaults(func=cmd_cancel_hold)
+
+    p = sub.add_parser("edit-pickup")
+    p.add_argument("library")
+    p.add_argument("pickup")
+    p.add_argument("--index", type=int)
+    p.add_argument("--title")
+    p.add_argument("--hold-id")
+    p.set_defaults(func=cmd_edit_pickup)
+
+    p = sub.add_parser("suspend-hold")
+    p.add_argument("library")
+    p.add_argument("--start", required=True)
+    p.add_argument("--end", required=True)
+    p.add_argument("--index", type=int)
+    p.add_argument("--title")
+    p.add_argument("--hold-id")
+    p.set_defaults(func=cmd_suspend_hold)
     p = sub.add_parser("credentials")
     cred_sub = p.add_subparsers(dest="credentials_command", required=True)
     cp = cred_sub.add_parser("set")

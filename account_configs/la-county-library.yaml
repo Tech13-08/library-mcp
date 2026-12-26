@@ -28,7 +28,51 @@ checkouts:
       selector: td.checkoutsRenewCount
     due_date:
       selector: td.checkoutsDueDate
+  checkbox_selector: input.checkoutsCheckbox
+  renew_selector: '#myCheckouts_checkoutslistnonmobile_topCheckoutsRenewButton'
 holds:
   panel_selector: '#holdsTab'
   items_label: Items on Hold
   ready_label: Ready for Pickup
+  table_selector: '#myHolds_holdslistnonmobile_table'
+  row_selector: tr.pickupHoldsLine
+  checkbox_selector: input.listItem.holdsCheckbox
+  cancel_selector: '#myHolds_holdslistnonmobile_topDeleteButton'
+  edit_pickup_selector: '#myHolds_holdslistnonmobile_topEditButton'
+  suspend_selector: '#myHolds_holdslistnonmobile_topSuspendButton'
+  unsuspend_selector: '#myHolds_holdslistnonmobile_topCancelSuspendButton'
+  fields:
+    title:
+      selector: td.holdsID a.hideIE
+    author:
+      selector: td.holdsID
+      pattern: '\n(.+?)\nShelf Number:'
+    call_number:
+      selector: td.holdsID
+      pattern: Shelf Number:\s*(.+)
+    status:
+      selector: td.holdsStatus
+    pickup:
+      selector: td.holdsPickup
+    expires:
+      selector: td.holdsDate
+    rank:
+      selector: td.holdsRank
+  cancel_confirm_selector: '#myHolds_holdslistnonmobile_deleteConfirm'
+  pickup_selector: select.pickupSelect
+  edit_pickup_confirm_selector: input[type="button"][value="Change"]
+  suspend_start_month_selector: '#accountnonmobile\.holds\.holdslistnonmobile\.date_month'
+  suspend_start_day_selector: '#accountnonmobile\.holds\.holdslistnonmobile\.date_day'
+  suspend_start_year_selector: '#accountnonmobile\.holds\.holdslistnonmobile\.date_year'
+  suspend_end_month_selector: '#accountnonmobile\.holds\.holdslistnonmobile\.date_0_month'
+  suspend_end_day_selector: '#accountnonmobile\.holds\.holdslistnonmobile\.date_0_day'
+  suspend_end_year_selector: '#accountnonmobile\.holds\.holdslistnonmobile\.date_0_year'
+  suspend_confirm_selector: '#myHolds_holdslistnonmobile_suspendConfirm'
+actions:
+  place_hold:
+    search_url_template: https://catalog.lacountylibrary.org/client/en_US/default/search/results?qu={query}&te=
+    result_selector: div.results_cell
+    button_selector: input[type="button"][value="Place Hold"]
+    pickup_selector: select.pickupSelect
+    confirm_selector: input[type="button"][value="Place Hold(s)"]
+    success_text: Success

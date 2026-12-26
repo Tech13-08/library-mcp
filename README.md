@@ -23,3 +23,28 @@ make system-test
 ```
 
 setup is for a library on a known catalog system. prompt writes a prompt and draft config for an unknown system, then save validates the model-written config before putting it in configs/.
+
+## Account CLI
+
+Account support is separate from public catalog search. Public configs describe search. Account configs in `account_configs/` describe login, checkouts, holds, and write-action selectors for one library account system.
+
+Credentials stay local. `credentials set` stores the card number and PIN in an encrypted local vault under `.library-mcp/`. The model running MCP should never see credentials, session files, vault files, or unredacted account HTML.
+
+Current LA County account commands:
+
+    uv run python -m src.cli account la-county
+    uv run python -m src.cli checkouts la-county
+    uv run python -m src.cli holds la-county
+    uv run python -m src.cli place-hold la-county dune
+    uv run python -m src.cli place-hold la-county dune --index 2 --pickup "Artesia Library"
+    uv run python -m src.cli cancel-hold la-county --title Dune
+    uv run python -m src.cli edit-pickup la-county "Artesia Library" --title Dune
+    uv run python -m src.cli suspend-hold la-county --title Dune --start 2027-01-13 --end 2027-01-20
+
+Write commands show the exact book or hold first and ask for confirmation before changing the account. After the change, they read holds back and verify the result.
+
+Pickup branch is optional. Multi-branch systems like LA County can select a pickup library. Single-branch libraries can omit pickup selectors in account config.
+
+Renew is not implemented yet. LA County renew selectors are already in account config, so renew can be added later without changing the config shape.
+
+For a new account system, use the static setup prompt in `docs/account-setup-prompt.md` with redacted snapshots from `account-snapshot`, then validate the draft with `account-save`.

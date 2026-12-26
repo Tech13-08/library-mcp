@@ -59,3 +59,36 @@ mcp:
 
 cli:
 	$(CLI) $(ARGS)
+
+INDEX ?=
+PICKUP ?=
+TITLE ?=
+HOLD_ID ?=
+START ?=
+END ?=
+
+.PHONY: account checkouts holds place-hold cancel-hold edit-pickup suspend-hold
+
+account:
+	$(CLI) account "$(LIBRARY)"
+
+checkouts:
+	$(CLI) checkouts "$(LIBRARY)"
+
+holds:
+	$(CLI) holds "$(LIBRARY)"
+
+place-hold:
+	$(CLI) place-hold "$(LIBRARY)" "$(QUERY)" $(if $(INDEX),--index "$(INDEX)") $(if $(PICKUP),--pickup "$(PICKUP)")
+
+cancel-hold:
+	$(CLI) cancel-hold "$(LIBRARY)" $(if $(INDEX),--index "$(INDEX)") $(if $(TITLE),--title "$(TITLE)") $(if $(HOLD_ID),--hold-id "$(HOLD_ID)")
+
+edit-pickup:
+	@test -n "$(PICKUP)" || (echo 'usage: make edit-pickup LIBRARY=<slug> PICKUP="Branch" TITLE=<title>'; exit 1)
+	$(CLI) edit-pickup "$(LIBRARY)" "$(PICKUP)" $(if $(INDEX),--index "$(INDEX)") $(if $(TITLE),--title "$(TITLE)") $(if $(HOLD_ID),--hold-id "$(HOLD_ID)")
+
+suspend-hold:
+	@test -n "$(START)" || (echo 'usage: make suspend-hold LIBRARY=<slug> START=YYYY-MM-DD END=YYYY-MM-DD TITLE=<title>'; exit 1)
+	@test -n "$(END)" || (echo 'usage: make suspend-hold LIBRARY=<slug> START=YYYY-MM-DD END=YYYY-MM-DD TITLE=<title>'; exit 1)
+	$(CLI) suspend-hold "$(LIBRARY)" --start "$(START)" --end "$(END)" $(if $(INDEX),--index "$(INDEX)") $(if $(TITLE),--title "$(TITLE)") $(if $(HOLD_ID),--hold-id "$(HOLD_ID)")

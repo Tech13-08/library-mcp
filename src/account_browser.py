@@ -181,3 +181,12 @@ def login_with_credentials(library: str) -> dict:
     with _headless_context(cfg, use_session=False) as context:
         _, state = _open_logged_in_page(context, cfg, raise_credential_errors=True)
         return _account_result(cfg, state)
+
+
+@contextmanager
+def logged_in_account(library: str):
+    """Open one account page with session or vault login"""
+    cfg = load_account_config(library)
+    with _headless_context(cfg) as context:
+        page, state = _open_logged_in_page(context, cfg)
+        yield cfg, page, state

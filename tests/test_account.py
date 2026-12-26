@@ -152,3 +152,59 @@ def test_account_config_rejects_bad_nested_yaml():
     raw["logged_in_texts"] = ["Checkouts", ""]
     with pytest.raises(ValueError, match="logged_in_texts"):
         account.account_config_from_raw(public, raw)
+
+
+def test_parse_holds_html():
+    cfg = account.load_account_config("la-county")
+    html = """
+    <table id="myHolds_holdslistnonmobile_table" class="holdsList sortable">
+      <tr class="holdsHeader"><td>Title/Author</td></tr>
+      <tr class="pickupHoldsLine">
+        <td class="holdsAlert"></td>
+        <td class="holdsCoverArt"></td>
+        <td class="holdsID">
+          <a id="detailClick_0" class="hideIE" href="#">Dune</a>
+          <br><br>Herbert, Frank,<br>Shelf Number: FIC HERBERT
+        </td>
+        <td class="holdsStatus">Pending</td>
+        <td class="holdsPickup">Artesia Library</td>
+        <td class="holdsDate">12/25/27</td>
+        <td class="holdsRank">1</td>
+        <td><input class="listItem holdsCheckbox" type="checkbox"
+             value="ent://SD_ILS/0/SD_ILS:1792216|39557646"></td>
+      </tr>
+    </table>
+    """
+    rows = account.parse_holds_html(html, cfg)
+    assert rows == [
+        {
+            "title": "Dune",
+            "author": "Herbert, Frank,",
+            "call_number": "FIC HERBERT",
+            "status": "Pending",
+            "pickup": "Artesia Library",
+            "expires": "12/25/27",
+            "rank": 1,
+            "checkbox_value": "ent://SD_ILS/0/SD_ILS:1792216|39557646",
+            "record_id": "ent://SD_ILS/0/SD_ILS:1792216",
+            "hold_id": "39557646",
+        }
+    ]
+
+
+def test_parse_hold_candidates():
+    from src.account_actions import parse_hold_candidates
+
+    html = """
+    <div class="results_cell">
+      <input class="results_chkbox" type="checkbox" value="ent://SD_ILS/0/SD_ILS:1792216">
+      <a class="hideIE" href="#">Dune</a>
+      <a href="#">Herbert, Frank,</a>
+      <input type="button" value="Place Hold">
+    </div>
+    """
+    candidates = parse_hold_candidates(html, "div.results_cell")
+    assert candidates[0]["index"] == 0
+    assert candidates[0]["title"] == "Dune"
+    assert candidates[0]["author"] == "Herbert, Frank,"
+    assert candidates[0]["record_id"] == "ent://SD_ILS/0/SD_ILS:1792216"
