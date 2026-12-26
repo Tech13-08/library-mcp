@@ -344,6 +344,39 @@ def cmd_suspend_hold(args) -> None:
         )
     )
 
+
+def cmd_unsuspend_hold(args) -> None:
+    """Cancel one hold suspension after confirmation"""
+    result = account.list_holds(args.library)
+    if result["state"] != "logged_in":
+        raise SystemExit(f"account state: {result['state']}, run login first")
+    rows = result["holds"].get("rows", [])
+    matches = []
+    for index, row in enumerate(rows):
+        if args.index is not None and index != args.index:
+            continue
+        if args.title and row.get("title", "").lower() != args.title.lower():
+            continue
+        if args.hold_id and row.get("hold_id") != args.hold_id:
+            continue
+        matches.append(row)
+    if len(matches) != 1:
+        raise SystemExit(f"expected one matching hold, found {len(matches)}")
+    print(f"unsuspend hold: {matches[0]}")
+    answer = input("Confirm unsuspend hold? [y/N] ").strip().lower()
+    if answer != "y":
+        print("cancelled")
+        return
+    print(
+        account_actions.unsuspend_hold(
+            args.library,
+            index=args.index,
+            title=args.title,
+            hold_id=args.hold_id,
+        )
+    )
+
+
 def cmd_credentials_set(args) -> None:
     """Store encrypted credentials for one library"""
     import getpass
@@ -467,6 +500,14 @@ def main() -> None:
     p.add_argument("--title")
     p.add_argument("--hold-id")
     p.set_defaults(func=cmd_suspend_hold)
+
+    p = sub.add_parser("unsuspend-hold")
+    p.add_argument("library")
+    p.add_argument("--index", type=int)
+    p.add_argument("--title")
+    p.add_argument("--hold-id")
+    p.set_defaults(func=cmd_unsuspend_hold)
+
     p = sub.add_parser("credentials")
     cred_sub = p.add_subparsers(dest="credentials_command", required=True)
     cp = cred_sub.add_parser("set")

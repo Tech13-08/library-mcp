@@ -4,9 +4,9 @@ Use this prompt with an LLM to create an account config for a library that does 
 
 First capture redacted snapshots:
 
-    uv run python -m src.cli account-snapshot <library>
+    make account-snapshot LIBRARY=<library-slug>
 
-Then paste this prompt, the snapshot file, and account_configs/la-county-library.yaml as the example config into your LLM.
+Then paste this prompt, the snapshot file, and account_templates/sirsidynix.yaml or account_configs/la-county-library.yaml as the example config into your LLM.
 
 Prompt:
 
@@ -55,8 +55,8 @@ Prompt:
     - logged_in_texts must be visible generic account labels from the snapshots, not copied examples.
     - If a required selector cannot be determined from the snapshots, return only: CANNOT
 
-Save the model YAML to the draft path printed by account-snapshot, then validate it:
+Save the model YAML to the draft path printed by account-snapshot, then validate it with make:
 
-    uv run python -m src.cli account-save <library> drafts/<slug>-account.yaml --expect-checkouts <count> --expect-holds <count>
+    make account-save LIBRARY=<library-slug> DRAFT=drafts/<slug>-account.yaml
 
 If validation fails, paste the validation errors, the previous YAML, and the snapshot file back into your LLM and ask it to repair the YAML. Do not paste credentials, session files, vault files, or unredacted page HTML into an LLM.

@@ -41,6 +41,7 @@ holds:
   edit_pickup_selector: '#myHolds_holdslistnonmobile_topEditButton'
   suspend_selector: '#myHolds_holdslistnonmobile_topSuspendButton'
   unsuspend_selector: '#myHolds_holdslistnonmobile_topCancelSuspendButton'
+  unsuspend_confirm_selector: '#myHolds_holdslistnonmobile_cancelSuspendConfirm'
   fields:
     title:
       selector: td.holdsID a.hideIE

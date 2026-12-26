@@ -284,3 +284,43 @@ def suspend_hold(
             end=end.isoformat(),
             holds=after,
         )
+
+
+def unsuspend_hold(
+    library: str,
+    index: int | None = None,
+    title: str | None = None,
+    hold_id: str | None = None,
+) -> dict:
+    """Cancel one hold suspension and verify status"""
+    with logged_in_account(library) as (cfg, page, state):
+        if state["state"] != "logged_in":
+            return _account_result(cfg, state, unsuspended=False)
+        if not cfg.holds.unsuspend_selector:
+            raise ValueError(f"unsuspend hold not configured for {cfg.slug}")
+        holds = _read_holds(page, cfg)
+        row = _matching_hold(holds.get("rows", []), index=index, title=title, hold_id=hold_id)
+        checkbox_value = row.get("checkbox_value")
+        if not checkbox_value:
+            raise ValueError("matching hold has no checkbox value")
+
+        _open_tab(page, cfg, "holds")
+        page.locator(f'input[type="checkbox"][value="{checkbox_value}"]').check()
+        page.locator(cfg.holds.unsuspend_selector).click()
+        page.wait_for_timeout(SETTLE_MS)
+        if cfg.holds.unsuspend_confirm_selector:
+            confirm = page.locator(cfg.holds.unsuspend_confirm_selector)
+            if confirm.count() and confirm.first.is_visible():
+                confirm.first.click()
+                page.wait_for_timeout(SETTLE_MS)
+        after = _read_holds(page, cfg)
+        after_row = _matching_hold(after.get("rows", []), hold_id=row.get("hold_id"))
+        verified = "suspend" not in (after_row.get("status") or "").lower()
+        return _account_result(
+            cfg,
+            state,
+            unsuspended=verified,
+            verified=verified,
+            hold=row,
+            holds=after,
+        )

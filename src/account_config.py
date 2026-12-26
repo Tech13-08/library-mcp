@@ -56,6 +56,7 @@ class HoldsConfig:
     edit_pickup_confirm_selector: confirm edit pickup button selector
     suspend_selector: suspend selected holds button selector
     unsuspend_selector: cancel hold suspension button selector
+    unsuspend_confirm_selector: confirm cancel hold suspension button selector
     suspend_start_month_selector: suspend hold control selector
     suspend_confirm_selector: suspend hold control selector
     suspend_end_year_selector: suspend hold control selector
@@ -79,6 +80,7 @@ class HoldsConfig:
     edit_pickup_confirm_selector: str | None = None
     suspend_selector: str | None = None
     unsuspend_selector: str | None = None
+    unsuspend_confirm_selector: str | None = None
     suspend_start_month_selector: str | None = None
     suspend_confirm_selector: str | None = None
     suspend_end_year_selector: str | None = None
@@ -257,6 +259,7 @@ def _holds_from_raw(raw) -> HoldsConfig:
             "edit_pickup_confirm_selector",
             "suspend_selector",
             "unsuspend_selector",
+            "unsuspend_confirm_selector",
             "suspend_start_month_selector",
             "suspend_confirm_selector",
             "suspend_end_year_selector",
@@ -289,6 +292,9 @@ def _holds_from_raw(raw) -> HoldsConfig:
         suspend_selector=_optional_string(raw.get("suspend_selector"), "holds.suspend_selector"),
         unsuspend_selector=_optional_string(
             raw.get("unsuspend_selector"), "holds.unsuspend_selector"
+        ),
+        unsuspend_confirm_selector=_optional_string(
+            raw.get("unsuspend_confirm_selector"), "holds.unsuspend_confirm_selector"
         ),
         suspend_start_month_selector=_optional_string(raw.get("suspend_start_month_selector"), "holds.suspend_start_month_selector"),
         suspend_confirm_selector=_optional_string(raw.get("suspend_confirm_selector"), "holds.suspend_confirm_selector"),

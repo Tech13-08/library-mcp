@@ -67,7 +67,7 @@ HOLD_ID ?=
 START ?=
 END ?=
 
-.PHONY: account checkouts holds place-hold cancel-hold edit-pickup suspend-hold
+.PHONY: account checkouts holds place-hold cancel-hold edit-pickup suspend-hold unsuspend-hold
 
 account:
 	$(CLI) account "$(LIBRARY)"
@@ -92,6 +92,10 @@ suspend-hold:
 	@test -n "$(START)" || (echo 'usage: make suspend-hold LIBRARY=<slug> START=YYYY-MM-DD END=YYYY-MM-DD TITLE=<title>'; exit 1)
 	@test -n "$(END)" || (echo 'usage: make suspend-hold LIBRARY=<slug> START=YYYY-MM-DD END=YYYY-MM-DD TITLE=<title>'; exit 1)
 	$(CLI) suspend-hold "$(LIBRARY)" --start "$(START)" --end "$(END)" $(if $(INDEX),--index "$(INDEX)") $(if $(TITLE),--title "$(TITLE)") $(if $(HOLD_ID),--hold-id "$(HOLD_ID)")
+
+
+unsuspend-hold:
+	$(CLI) unsuspend-hold "$(LIBRARY)" $(if $(INDEX),--index "$(INDEX)") $(if $(TITLE),--title "$(TITLE)") $(if $(HOLD_ID),--hold-id "$(HOLD_ID)")
 
 .PHONY: login credentials account-snapshot account-save
 
