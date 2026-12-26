@@ -1,12 +1,13 @@
 """Command line interface for library-mcp"""
 
+from pathlib import Path
 import argparse
 import pathlib
 import time
 
 import yaml
 
-from src import account, service
+from src import account, account_prompt, vault, service
 from src.config import slugify
 
 DRAFTS_DIR = pathlib.Path(__file__).resolve().parents[1] / "drafts"
@@ -162,6 +163,115 @@ def cmd_holds(args) -> None:
     print(snapshot["holds"])
 
 
+def cmd_account_prompt(args) -> None:
+    """Capture redacted account snapshots and write a selector prompt"""
+    from playwright.sync_api import sync_playwright
+
+    from src.config import load_config, resolve_library
+
+    public = load_config(str(resolve_library(args.library)))
+    stages = [
+        ("login", "Open the library login page. Do not enter credentials yet."),
+        ("account_home", "Log in and wait for the account home page."),
+        ("checkouts", "Open the checkouts section."),
+        ("holds", "Open the holds section."),
+    ]
+    snapshots = {}
+
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.connect_over_cdp(account.DEFAULT_CDP_URL)
+        except Exception as e:
+            raise SystemExit(
+                "could not connect to browser at "
+                f"{account.DEFAULT_CDP_URL}, launch Chrome or Edge with "
+                "--remote-debugging-port=9222 first"
+            ) from e
+        context = browser.contexts[0] if browser.contexts else browser.new_context()
+        page = context.pages[0] if context.pages else context.new_page()
+
+        for stage, instruction in stages:
+            input(f"{instruction} Then press Enter here: ")
+            snapshots[stage] = account_prompt.account_snapshot_tree(page.content())
+            if stage == "account_home":
+                account.save_session(context, public.slug, page.url)
+
+    prompt = account_prompt.build_account_prompt(
+        public.name, public.slug, public.system or "unknown", snapshots
+    )
+    drafts = Path("drafts")
+    drafts.mkdir(exist_ok=True)
+    prompt_path = drafts / f"{public.slug}-account-prompt.md"
+    draft_path = drafts / f"{public.slug}-account.yaml"
+    prompt_path.write_text(prompt)
+    if not draft_path.exists():
+        draft_path.write_text("# Paste model YAML here, then run account-save\n")
+    print(prompt_path)
+    print(draft_path)
+
+
+def cmd_account_save(args) -> None:
+    """Validate and save a draft account config"""
+    result = account.save_account_config(
+        args.library,
+        args.draft,
+        expected_checkouts=args.expect_checkouts,
+        expected_holds=args.expect_holds,
+        expected_title=args.expect_title,
+        expected_due=args.expect_due,
+    )
+    if result["saved"]:
+        print(result["path"])
+        print({"checkouts": result["checkouts"], "holds": result["holds"]})
+        return
+
+    from src.config import load_config, resolve_library
+
+    public = load_config(str(resolve_library(args.library)))
+    repair = account_prompt.build_account_repair_prompt(
+        result["previous_yaml"], result["errors"], result.get("snapshots", {})
+    )
+    drafts = Path("drafts")
+    drafts.mkdir(exist_ok=True)
+    repair_path = drafts / f"{public.slug}-account-repair.md"
+    repair_path.write_text(repair)
+    print("account config not saved")
+    for error in result["errors"]:
+        print(f"- {error}")
+    print(repair_path)
+    raise SystemExit(1)
+
+
+def cmd_credentials_set(args) -> None:
+    """Store encrypted credentials for one library"""
+    import getpass
+
+    from src.config import load_config, resolve_library
+
+    public = load_config(str(resolve_library(args.library)))
+    username = getpass.getpass("Library card / username: ")
+    password = getpass.getpass("PIN / password: ")
+    if not username or not password:
+        raise SystemExit("username and password are required")
+    vault.set_credentials(public.slug, username, password)
+    print(f"stored encrypted credentials for {public.slug}")
+
+
+def cmd_credentials_list(args) -> None:
+    """List libraries with stored credentials"""
+    for slug in vault.list_credentials():
+        print(slug)
+
+
+def cmd_credentials_remove(args) -> None:
+    """Remove stored credentials for one library"""
+    from src.config import load_config, resolve_library
+
+    public = load_config(str(resolve_library(args.library)))
+    removed = vault.remove_credentials(public.slug)
+    print(f"removed credentials for {public.slug}" if removed else "no credentials stored")
+
+
 def main() -> None:
     """Parse subcommand and execute"""
     parser = argparse.ArgumentParser(prog="library-mcp")
@@ -210,6 +320,30 @@ def main() -> None:
     p = sub.add_parser("holds")
     p.add_argument("library")
     p.set_defaults(func=cmd_holds)
+
+    p = sub.add_parser("account-prompt")
+    p.add_argument("library")
+    p.set_defaults(func=cmd_account_prompt)
+
+    p = sub.add_parser("account-save")
+    p.add_argument("library")
+    p.add_argument("draft")
+    p.add_argument("--expect-checkouts", type=int)
+    p.add_argument("--expect-holds", type=int)
+    p.add_argument("--expect-title")
+    p.add_argument("--expect-due")
+    p.set_defaults(func=cmd_account_save)
+
+    p = sub.add_parser("credentials")
+    cred_sub = p.add_subparsers(dest="credentials_command", required=True)
+    cp = cred_sub.add_parser("set")
+    cp.add_argument("library")
+    cp.set_defaults(func=cmd_credentials_set)
+    cp = cred_sub.add_parser("list")
+    cp.set_defaults(func=cmd_credentials_list)
+    cp = cred_sub.add_parser("remove")
+    cp.add_argument("library")
+    cp.set_defaults(func=cmd_credentials_remove)
 
     args = parser.parse_args()
     args.func(args)

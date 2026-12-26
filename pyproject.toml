@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "beautifulsoup4>=4.15.0",
+    "cryptography>=51.0.1",
     "mcp>=2.4.1",
     "playwright>=1.66.1",
     "pyyaml>=6.0.5",

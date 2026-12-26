@@ -1,32 +1,34 @@
 account_url: https://catalog.lacountylibrary.org/client/en_US/default/search/account?
 login:
-  open_selector: 'a.loginLink:has-text("My Account")'
-  username_selector: "#j_username"
-  password_selector: "#j_password"
-  submit_selector: "#submit_0"
+  open_selector: a.loginLink:has-text("My Account")
+  username_selector: '#j_username'
+  password_selector: '#j_password'
+  submit_selector: '#submit_0'
 logged_in_texts:
-  - Personal Information
-  - Checkouts
-  - Holds
-  - Fines
-  - Log Out
+- Personal Information
+- Checkouts
+- Holds
+- Fines
+- Log Out
 tabs:
-  checkouts: 'a[href="#checkoutsTab"]'
-  holds: 'a[href="#holdsTab"]'
+  checkouts: a[href="#checkoutsTab"]
+  holds: a[href="#holdsTab"]
 checkouts:
-  table_selector: "#myCheckouts_checkoutslistnonmobile_table"
-  row_selector: "tr.checkoutsLine"
+  table_selector: '#myCheckouts_checkoutslistnonmobile_table'
+  row_selector: tr.checkoutsLine
   fields:
     title:
-      selector: "a.hideIE"
+      selector: a.hideIE
     author:
-      selector: ".checkouts_author"
-      pattern: '^(.+?)[,\s]*$'
+      selector: .checkouts_author
+      pattern: ^(.+?)[,\s]*$
     call_number:
-      selector: ".checkouts_callNumber"
+      selector: .checkouts_callNumber
     renew_count:
-      selector: "td.checkoutsRenewCount"
+      selector: td.checkoutsRenewCount
     due_date:
-      selector: "td.checkoutsDueDate"
+      selector: td.checkoutsDueDate
 holds:
-  panel_selector: "#holdsTab"
+  panel_selector: '#holdsTab'
+  items_label: Items on Hold
+  ready_label: Ready for Pickup
