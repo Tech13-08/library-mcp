@@ -42,3 +42,5 @@ Account commands are local CLI commands, separate from public catalog search:
     make account-save LIBRARY=<library-slug> DRAFT=drafts/<library-slug>-account.yaml
 
 Credentials stay local in an encrypted vault under `.library-mcp/`. The model running MCP should never see credentials, session files, vault files, or unredacted account HTML.
+
+MCP account tools are read-only after CLI setup: `account_status`, `list_checkouts`, and `list_holds`.

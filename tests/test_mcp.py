@@ -123,3 +123,58 @@ def test_save_config_valid(monkeypatch):
         "slug": "test-library",
         "coverage": {"availability": 0.9},
     }
+
+
+def test_account_tools_strip_session(monkeypatch):
+    monkeypatch.setattr(
+        mcp_server.account,
+        "list_checkouts",
+        lambda library: {
+            "slug": "la-county-library",
+            "session": "/secret/session.json",
+            "state": "logged_in",
+            "markers": ["Checkouts"],
+            "checkouts": [{"title": "Firefight", "due_date": "1/5/27"}],
+        },
+    )
+
+    assert mcp_server.list_checkouts("la-county") == {
+        "slug": "la-county-library",
+        "state": "logged_in",
+        "markers": ["Checkouts"],
+        "checkouts": [{"title": "Firefight", "due_date": "1/5/27"}],
+        "status": "ok",
+    }
+
+
+def test_account_tool_login_required(monkeypatch):
+    monkeypatch.setattr(
+        mcp_server.account,
+        "list_holds",
+        lambda library: {
+            "slug": "la-county-library",
+            "session": "/secret/session.json",
+            "state": "login_required",
+            "markers": [],
+            "holds": None,
+        },
+    )
+
+    result = mcp_server.list_holds("la-county")
+
+    assert result["status"] == "login_required"
+    assert result["next_step"] == "Run: make login LIBRARY=la-county"
+    assert "session" not in result
+
+
+def test_account_tool_setup_required(monkeypatch):
+    def missing(library):
+        raise FileNotFoundError("no account config")
+
+    monkeypatch.setattr(mcp_server.account, "account_status", missing)
+
+    assert mcp_server.account_status("cerritos") == {
+        "status": "setup_required",
+        "library": "cerritos",
+        "next_step": "Run CLI account setup for cerritos first",
+    }

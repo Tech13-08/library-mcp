@@ -2,6 +2,7 @@
 
 from mcp.server.mcpserver import MCPServer
 
+from src import account_service as account
 from src import library_service as service
 
 mcp = MCPServer("library-mcp")
@@ -44,6 +45,49 @@ def save_config(yaml_text: str) -> dict:
     except Exception as e:
         return {"status": "invalid", "error": str(e)}
     return {"status": "saved", "slug": saved["slug"], "coverage": saved["coverage"]}
+
+
+def _account_tool(fn, library: str) -> dict:
+    """Run account read tool without exposing local session details"""
+    try:
+        result = dict(fn(library))
+    except FileNotFoundError:
+        return {
+            "status": "setup_required",
+            "library": library,
+            "next_step": f"Run CLI account setup for {library} first",
+        }
+    except Exception as e:
+        return {"status": "error", "library": library, "error": str(e)}
+
+    result.pop("session", None)
+    if result.get("state") != "logged_in":
+        result["status"] = "login_required"
+        result["next_step"] = f"Run: make login LIBRARY={library}"
+    else:
+        result["status"] = "ok"
+    return result
+
+
+@mcp.tool()
+def account_status(library: str) -> dict:
+    """Check whether a configured library account is logged in
+    Read-only, uses saved session or local encrypted vault, never returns credentials"""
+    return _account_tool(account.account_status, library)
+
+
+@mcp.tool()
+def list_checkouts(library: str) -> dict:
+    """List current checkouts for a configured library account
+    Read-only, account must already be set up through CLI"""
+    return _account_tool(account.list_checkouts, library)
+
+
+@mcp.tool()
+def list_holds(library: str) -> dict:
+    """List current holds for a configured library account
+    Read-only, account must already be set up through CLI"""
+    return _account_tool(account.list_holds, library)
 
 
 if __name__ == "__main__":
